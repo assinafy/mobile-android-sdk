@@ -95,6 +95,16 @@ class DocumentResourceTest {
     }
 
     @Test
+    fun `cancel puts the exact endpoint and returns the retained document`() = runTest {
+        val mock = MockApiHttpClient(successResponse(docDetailsJson.replace("metadata_ready", "rejected_by_user")))
+
+        val result = DocumentResource(mock, "acc").cancel(" doc-1 ")
+
+        assertThat(mock.lastCall()).isEqualTo(MockApiHttpClient.Call("PUT", "/documents/doc-1/cancel"))
+        assertThat(result.status).isEqualTo("rejected_by_user")
+    }
+
+    @Test
     fun `isFullySigned returns true when status is certificated`() = runTest {
         val mock = MockApiHttpClient()
         mock.enqueue(

@@ -15,7 +15,6 @@ import com.assinafy.sdk.models.MfaStatus
 import com.assinafy.sdk.models.TotpEnrollment
 import com.assinafy.sdk.request.ChangePasswordRequest
 import com.assinafy.sdk.request.ConfirmTotpRequest
-import com.assinafy.sdk.request.CreateApiKeyRequest
 import com.assinafy.sdk.request.LinkSocialLoginRequest
 import com.assinafy.sdk.request.LoginRequest
 import com.assinafy.sdk.request.MfaReauthRequest
@@ -286,39 +285,6 @@ class AuthenticationResource internal constructor(
     suspend fun getApiKey(): ApiKeyResponse? {
         val result = callMap("Failed to fetch API key") { http.get("/users/api-keys") }
         return if ("api_key" in result) ApiKeyResponse(result["api_key"] as? String) else null
-    }
-
-    /**
-     * Creates or rotates the personal key with `POST /users/api-keys`.
-     *
-     * Request body: `{"password":"secret"}`. Response `data`: `{"api_key":"full-key-shown-once"}`.
-     * Generating a new key invalidates the previous key.
-     *
-     * Wire operation: `POST /v1/users/api-keys`.
-     *
-     * Request body (`application/json`; optional members may be omitted):
-     * ```json
-     * {
-     *   "password": "<redacted-value>"
-     * }
-     * ```
-     *
-     * Response 200 `data` payload (inside `{status,message,data}`); optional members depend on document state and permissions:
-     * ```json
-     * {
-     *   "api_key": null
-     * }
-     * ```
-     *
-     * @param request Current password used to authorize key generation.
-     * @return Newly generated full API key; [ApiKeyResponse.apiKey] may be `null` only if the server returns it so.
-     * @throws ValidationException when the password is blank.
-     */
-    suspend fun createApiKey(request: CreateApiKeyRequest): ApiKeyResponse {
-        requireSecret(request.password, "Password")
-        return call("Failed to create API key", ApiKeyResponse::class.java) {
-            http.post("/users/api-keys", toJson(request))
-        }
     }
 
     /**

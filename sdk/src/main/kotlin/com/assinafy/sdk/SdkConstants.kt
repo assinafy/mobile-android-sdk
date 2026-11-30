@@ -95,7 +95,7 @@ object VerificationMethod {
      *
      * Requires the account's Digital Certificate feature (Standard and Pro plans) and a CPF or CNPJ
      * in the signer's `government_id`; the assignment method must be [AssignmentMethod.VIRTUAL],
-     * the signer must be alone in their signing step, and the signature costs 0.5 credits on top of
+     * the signer must be alone in their signing step, and the signature costs 0.45 credits on top of
      * the notification. The certificate handshake itself runs in the browser extension, so send the
      * signer to the web signing page rather than signing through this SDK's native flow.
      */

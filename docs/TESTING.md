@@ -2,8 +2,8 @@
 
 ## Supported build environment
 
-- Gradle Wrapper 9.9.2; use `./gradlew`, not a machine-wide Gradle installation.
-- JDK 25 LTS to run Gradle and Android Gradle Plugin 9.5.1 with built-in Kotlin support and Kotlin compiler 2.4.21.
+- Gradle Wrapper 9.9.3; use `./gradlew`, not a machine-wide Gradle installation.
+- JDK 25 LTS to run Gradle and Android Gradle Plugin 9.5.2 with built-in Kotlin support and Kotlin compiler 2.4.21.
 - Java 17 toolchain and bytecode for the published library.
 - Android SDK platform 37.0 and Build Tools 36.0.0.
 - Android API 21 minimum at runtime. The consuming application owns `targetSdk`.
@@ -38,7 +38,7 @@ Useful focused checks:
 ./gradlew :sdk:assembleRelease --no-daemon
 ```
 
-AGP 9.5.1 exposes the library's configured debug unit-test variant; `:sdk:test` is the aggregate
+AGP 9.5.2 exposes the library's configured debug unit-test variant; `:sdk:test` is the aggregate
 task and runs every configured unit-test variant.
 
 Test reports are written below `sdk/build/reports/tests/` and
@@ -198,22 +198,20 @@ test scope. SDK tests cover certificate-signing request serialization, channel v
 same webhook handling used by other signature methods. A passing offline suite does not establish
 successful live OTP delivery. No existing account, credential, or subscription is deleted by this test.
 
-## CI and the GitLab-to-GitHub mirror
+## Continuous integration
 
-GitLab CI is the canonical pipeline and GitHub Actions verifies the mirror. Both run the same Gradle
-verification tasks. GitHub actions are commit-SHA pinned, checkout persistence is disabled, job
+GitHub Actions runs the complete Gradle verification set. Actions are commit-SHA pinned, checkout
+persistence is disabled, job
 permissions are read-only, concurrency cancels superseded pull-request work, and reports are uploaded
 from the actual Android/Gradle output paths.
 
-GitHub Actions does not run the live suite, and neither does GitLab CI: it stays opt-in and runs
-from a local checkout with the `ASSINAFY_*` environment variables, keeping live credentials out of
-every pipeline and fork. A mirrored repository should accept dependency updates
-on the canonical GitLab side so automated GitHub-only branches are not overwritten.
+GitHub Actions does not run the live suite. It stays opt-in and runs from a local checkout with the
+`ASSINAFY_*` environment variables, keeping live credentials out of every pipeline and fork.
 
 ## Release verification
 
 Before the first Maven Central release, verify ownership of the `com.assinafy` namespace in Central
-Portal and configure these protected GitLab CI variables:
+Portal and configure these protected release-pipeline variables:
 
 | CI variable | Value |
 |---|---|
@@ -240,9 +238,8 @@ with `contents: write` only in that job; verification keeps `contents: read`, SH
 and `persist-credentials: false`. No extra GitHub secret is needed.
 
 GitHub Releases and Maven Central publishing run independently. A GitHub Release means GitHub CI
-passed; the GitLab `verify-release` job confirms Maven Central availability. Push `main` and the
-new annotated tag to the origin and let its mirror deliver them to GitHub. Check both services;
-if the mirror is delayed, the same refs can be pushed to the configured `github` remote.
+passed; release verification confirms Maven Central availability. Push `main` and the new annotated
+tag only after approval, then check both services.
 
 The release-script checks run without network access or credentials:
 
@@ -258,8 +255,8 @@ Before tagging:
 4. Confirm `:consumer-smoke:assembleRelease` resolved the Maven-local artifact and ran R8.
 5. Run read-only live checks; enable disposable writes only when the live account is confirmed.
 6. Confirm the tag version is new; Maven Central versions cannot be replaced or deleted.
-7. Push `main` and the new protected `vMAJOR.MINOR.PATCH` tag; require GitLab publishing/verification
-   and the GitHub Release job to pass.
+7. Push `main` and the new protected `vMAJOR.MINOR.PATCH` tag; require publishing, verification and
+   the GitHub Release job to pass.
 
 ## Contract tracking and production reads
 
@@ -310,5 +307,4 @@ and minified consumer compilation do not substitute for those success paths.
 
 Scheduled-send request tests cover assignment/envelope bodies, pagination, capacity validation and
 conflicts without mutation replay. Delivery tests cover watcher replacement/clearing, notification
-timestamps, envelope reminder pricing, and PNG/JPEG uploads. Scheduled sending requires a host
-exposing those operations; use staging credentials only with the staging base URL.
+timestamps, envelope reminder pricing, and PNG/JPEG uploads. Use the selected host's own credentials.

@@ -237,7 +237,7 @@ class AssignmentResource internal constructor(
      * copy receivers are deliberately omitted:
      * `blocking_reason` is one of `PendingPayment`, `InsufficientDocuments`, or
      * `InsufficientCredits`. A digital-certificate signer adds a `SignatureDigitalCertificate`
-     * breakdown line worth 0.5 credits on top of its notification.
+     * breakdown line worth 0.45 credits on top of its notification.
      *
      * Wire operation: `POST /v1/documents/{documentId}/assignments/estimate-cost`.
      *

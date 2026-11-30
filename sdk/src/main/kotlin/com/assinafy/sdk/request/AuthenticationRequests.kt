@@ -95,15 +95,3 @@ data class LinkSocialLoginRequest(
     /** Returns a diagnostic representation with the provider token redacted. */
     override fun toString(): String = "LinkSocialLoginRequest(provider=$provider, token=***)"
 }
-
-/**
- * JSON body for `POST /users/api-keys`.
- *
- * @property password Current password used to authorize API-key generation.
- */
-data class CreateApiKeyRequest(
-    @SerializedName("password") val password: String,
-) {
-    /** Returns a diagnostic representation with the password redacted. */
-    override fun toString(): String = "CreateApiKeyRequest(password=***)"
-}

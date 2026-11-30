@@ -2,6 +2,21 @@
 
 All notable changes to the Assinafy Android SDK will be documented in this file.
 
+## [2.11.0] - 2026-11-30
+
+### Added
+
+- Cancel documents awaiting signatures or identity review while retaining their files and history.
+
+### Changed
+
+- Use Gradle 9.9.3, Android Gradle Plugin 9.5.2, and the Temurin 25.0.5.1 build image.
+- Document the current 0.45-credit digital-certificate price reported by the API contract.
+
+### Removed
+
+- Personal API-key creation from the mobile SDK; masked key reads and revocation remain available.
+
 ## [2.10.0] - 2026-11-24
 
 ### Added
@@ -202,7 +217,7 @@ All notable changes to the Assinafy Android SDK will be documented in this file.
 
 ### Removed
 
-- The `live-sandbox` job from the GitLab CI pipeline. The opt-in live suite runs only from a local
+- The live environment job from CI. The opt-in live suite runs only from a local
   checkout with the `ASSINAFY_*` environment variables; no CI pipeline holds live credentials.
 
 ## [2.5.0] - 2026-09-25

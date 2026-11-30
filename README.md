@@ -7,12 +7,12 @@ Cliente Kotlin coroutine-first para a [API Assinafy v1](https://api.assinafy.com
 ## Requisitos e instalação
 
 - Android API 21+, Java 17 para o consumidor e TLS 1.2+.
-- Build do SDK: Kotlin 2.4.21, Gradle 9.9.2, AGP 9.5.1 e JDK 25 LTS.
+- Build do SDK: Kotlin 2.4.21, Gradle 9.9.3, AGP 9.5.2 e JDK 25 LTS.
 - Dependências de runtime: OkHttp 5, Gson e kotlinx-coroutines-core.
 
 ```kotlin
 // settings.gradle.kts: google(); mavenCentral()
-dependencies { implementation("com.assinafy:assinafy-android-sdk:2.10.0") }
+dependencies { implementation("com.assinafy:assinafy-android-sdk:2.11.0") }
 ```
 
 O AAR declara `INTERNET` e inclui regras R8 de consumidor. Veja [API_REFERENCE.md](docs/API_REFERENCE.md) para toda operação e payload, [API_COVERAGE.md](docs/API_COVERAGE.md) para o mapa de endpoints e [TESTING.md](docs/TESTING.md) para os testes.
@@ -119,7 +119,7 @@ val pdf = backend.documents.download(document.id, DocumentArtifact.CERTIFICATED)
 val verification = backend.documents.verify(requireNotNull(finalState.verificationCode))
 ```
 
-Prefira webhooks a polling para `DOCUMENT_READY`, falhas, assinatura, identidade e contratos.
+Antes da conclusão, `documents.cancel(document.id)` cancela a coleta preservando arquivos e histórico. Prefira webhooks a polling para `DOCUMENT_READY`, falhas, assinatura, identidade e contratos.
 
 ## Envelopes e assinatura incorporada
 
@@ -175,7 +175,7 @@ Para aditivos, envie `parentDocumentId`, `relationType` e apenas o delta, depois
 
 ## Recursos, respostas e erros
 
-`client` expõe `authentication`, `oauth`, `workspaces`, `documents`, `signers`, `signerDocuments`, `assignments`, `templates`, `fields`, `tags`, `contracts`, `users` e `webhooks`. Respostas comuns são desembrulhadas de `{status,message,data}`; OAuth é RFC flat. Listas devolvem `PaginatedResult`, com metadados dos headers e query `per-page`.
+`client` expõe `authentication`, `oauth`, `workspaces`, `documents`, `signers`, `signerDocuments`, `assignments`, `templates`, `fields`, `tags`, `contracts`, `envelopes`, `embeddedSigning`, `users` e `webhooks`. Respostas comuns são desembrulhadas de `{status,message,data}`; OAuth é RFC flat. Listas devolvem `PaginatedResult`, com metadados dos headers e query `per-page`.
 
 - `ValidationException`: entrada rejeitada antes da rede.
 - `ApiException`: HTTP/envelope não 2xx; inclui dados, challenge e rate limits.

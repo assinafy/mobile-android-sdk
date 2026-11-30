@@ -1025,6 +1025,83 @@ class DocumentResource internal constructor(
     }
 
     /**
+     * Cancels a document that is awaiting signatures or identity review and keeps its files and
+     * history. The resulting status is `rejected_by_user`. A document in an open envelope must be
+     * cancelled through the envelope or removed from it; a document whose signers all completed
+     * cannot be cancelled.
+     *
+     * Wire operation: `PUT /v1/documents/{documentId}/cancel`.
+     *
+     * Request body: none.
+     *
+     * Response 200 `data` payload (inside `{status,message,data}`):
+     * ```json
+     * {
+     *   "resource": "document",
+     *   "id": "id-placeholder",
+     *   "account_id": "account-id-placeholder",
+     *   "template_id": null,
+     *   "name": "document.pdf",
+     *   "status": "rejected_by_user",
+     *   "artifacts": {
+     *     "original": "https://example.com/resource",
+     *     "thumbnail": "https://example.com/resource",
+     *     "certificated": null,
+     *     "certificate-page": null,
+     *     "bundle": null,
+     *     "pades": null
+     *   },
+     *   "is_closed": true,
+     *   "signing_url": "https://example.com/resource",
+     *   "verification_code": null,
+     *   "verification_url": null,
+     *   "decline_reason": null,
+     *   "declined_by": null,
+     *   "tags": [],
+     *   "assignment": {
+     *     "resource": "assignment",
+     *     "id": "assignment-id-placeholder",
+     *     "document_id": "id-placeholder",
+     *     "sender_email": "sender@example.com",
+     *     "method": "virtual",
+     *     "expires_at": null,
+     *     "message": null,
+     *     "signers": [],
+     *     "copy_receivers": [],
+     *     "items": [],
+     *     "summary": {"signer_count": 0, "completed_count": 0, "signers": []},
+     *     "signing_urls": [],
+     *     "created_at": "2026-01-01T00:00:00Z"
+     *   },
+     *   "pages": [
+     *     {
+     *       "id": "page-id-placeholder",
+     *       "number": 1,
+     *       "height": 2100,
+     *       "width": 1275,
+     *       "download_url": "https://example.com/resource"
+     *     }
+     *   ],
+     *   "envelope_id": null,
+     *   "envelope": null,
+     *   "has_contract": false,
+     *   "created_at": "2026-01-01T00:00:00Z",
+     *   "updated_at": "2026-01-01T00:00:00Z"
+     * }
+     * ```
+     *
+     * @param documentId Stable document identifier.
+     * @return Cancelled document, retained with its files and history.
+     * @throws ValidationException if [documentId] is blank.
+     */
+    suspend fun cancel(documentId: String): DocumentDetails {
+        val id = requireId(documentId, "Document ID")
+        return call("Failed to cancel document", DocumentDetails::class.java) {
+            http.put("/documents/${pathSegment(id)}/cancel")
+        }
+    }
+
+    /**
      * Wire operation: `DELETE /v1/documents/{documentId}`
      *
      * Request body: none.

@@ -63,9 +63,9 @@ data class AuthenticationSession(
 }
 
 /**
- * `data` payload returned by `GET /users/api-keys` and `POST /users/api-keys`.
+ * `data` payload returned by `GET /users/api-keys`.
  *
- * @property apiKey Full key on creation, masked key on retrieval, or `null` when no key exists.
+ * @property apiKey Masked key, or `null` when no key exists.
  */
 data class ApiKeyResponse(
     @SerializedName("api_key") val apiKey: String?,

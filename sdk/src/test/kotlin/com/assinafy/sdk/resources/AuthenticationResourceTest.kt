@@ -4,7 +4,6 @@ import com.assinafy.sdk.exceptions.ValidationException
 import com.assinafy.sdk.helper.MockApiHttpClient
 import com.assinafy.sdk.http.HttpRawResponse
 import com.assinafy.sdk.request.ChangePasswordRequest
-import com.assinafy.sdk.request.CreateApiKeyRequest
 import com.assinafy.sdk.request.LinkSocialLoginRequest
 import com.assinafy.sdk.request.LoginRequest
 import com.assinafy.sdk.request.RequestPasswordResetRequest
@@ -179,20 +178,6 @@ class AuthenticationResourceTest {
     }
 
     @Test
-    fun `createApiKey posts the password and parses the one-time full key`() = runTest {
-        val mock = MockApiHttpClient()
-        mock.enqueue(ok("""{"api_key":"full-key"}"""))
-
-        val result = AuthenticationResource(mock).createApiKey(CreateApiKeyRequest("secret"))
-
-        assertThat(mock.lastCall()).isEqualTo(
-            MockApiHttpClient.Call("POST", "/users/api-keys", """{"password":"secret"}"""),
-        )
-        assertThat(result.apiKey).isEqualTo("full-key")
-        assertThat(result.toString()).doesNotContain("full-key")
-    }
-
-    @Test
     fun `deleteApiKey deletes the exact path without a body`() = runTest {
         val mock = MockApiHttpClient()
         mock.enqueue(ok("[]"))
@@ -213,8 +198,6 @@ class AuthenticationResourceTest {
         assertThatThrownBy {
             runBlocking { auth.socialLogin(SocialLoginRequest(SocialLoginProvider.GOOGLE, "", true)) }
         }.isInstanceOf(ValidationException::class.java)
-        assertThatThrownBy { runBlocking { auth.createApiKey(CreateApiKeyRequest(" ")) } }
-            .isInstanceOf(ValidationException::class.java)
         assertThat(mock.callCount()).isZero()
     }
 
@@ -226,7 +209,6 @@ class AuthenticationResourceTest {
             ChangePasswordRequest("user@example.com", "old-secret", "next-secret"),
             SocialLoginRequest(SocialLoginProvider.GOOGLE, "social-secret", true),
             LinkSocialLoginRequest(SocialLoginProvider.GOOGLE, "link-secret"),
-            CreateApiKeyRequest("key-secret"),
             VerifySignerEmailRequest("otp-secret"),
         )
 
@@ -238,7 +220,6 @@ class AuthenticationResourceTest {
             "next-secret",
             "social-secret",
             "link-secret",
-            "key-secret",
             "otp-secret",
         )
     }

@@ -10,7 +10,7 @@ See [Supported Assinafy v1 operations](API_COVERAGE.md) for the operation index.
 
 ## Transport, authentication, and errors
 
-Production is `https://api.assinafy.com.br/v1`; sandbox is `https://sandbox.assinafy.com.br/v1`; staging is `https://api.angry-pisco.stage.assinafy.com.br/v1`. Use credentials issued for the selected environment.
+The default service root is `https://api.assinafy.com.br/v1`. Use each deployment's own HTTPS URL and credentials.
 
 ```kotlin
 val client = AssinafyClient.create(
@@ -144,7 +144,6 @@ deployments may still require tag names on the same routes.
 | `socialLogin(SocialLoginRequest)` | `POST /v1/authentication/social-login` (public) | `{"provider":"google","token":string,"has_accepted_terms":boolean}` | `AuthenticationSession`; throws `MfaRequiredException` when a second factor is required |
 | `linkSocialLogin(LinkSocialLoginRequest)` | `POST /v1/auth/link-social-login` | `{"provider":"google","token":string}` | `Unit` |
 | `getApiKey()` | `GET /v1/users/api-keys` | none | `ApiKeyResponse?` (`api_key` may also be null) |
-| `createApiKey(CreateApiKeyRequest)` | `POST /v1/users/api-keys` | `{"password":string}` | `ApiKeyResponse` containing the newly generated key |
 | `deleteApiKey()` | `DELETE /v1/users/api-keys` | none | `Unit` |
 | `verifyMfa(MfaVerifyRequest)` | `POST /v1/authentication/mfa/verify` (public) | `{"mfa_token":string,"code":string}` | `AuthenticationSession` |
 | `listMfaMethods()` | `GET /v1/users/self/mfa` | none | `MfaStatus` |
@@ -166,8 +165,8 @@ val session = try {
 ```
 
 Confirming a second authenticator replaces the first and then needs `password` or `reauth_code`.
-Creating an API key rotates the previous key; deletion revokes it. Password reset/change and API-key
-rotation are state-changing security operations and should never be used as health checks.
+Deleting an API key revokes it. Password reset/change and API-key revocation are state-changing
+security operations and should never be used as health checks.
 
 ## OAuthResource
 
@@ -317,6 +316,7 @@ validation entries. Membership, CPF/CNPJ, plan and existing-state rules are enfo
 | `downloadPage(documentId, pageId)` | `GET /v1/documents/{documentId}/pages/{pageId}/download` | none | Raw page image `ByteArray` |
 | `activities(documentId)` | `GET /v1/documents/{documentId}/activities` | none | `List<DocumentActivity>` |
 | `activities(documentId, ListParams)` | Same activity route | `page`, `per-page`, `sort=id` or `-id` | `PaginatedResult<DocumentActivity>` |
+| `cancel(documentId)` | `PUT /v1/documents/{documentId}/cancel` | none; only while awaiting signatures or identity review | `DocumentDetails` with status `rejected_by_user` |
 | `delete(documentId)` | `DELETE /v1/documents/{documentId}` | none; allowed only when the status catalog reports `deletable=true` | `Unit` |
 | `rename(documentId, name)` | `PATCH /v1/documents/{documentId}` | `{"name":string}`; maximum 255 characters; only before assignment in `uploaded`/`metadata_ready` | `DocumentDetails` |
 | `createFromTemplate(templateId, signers, options, accountId)` | `POST /v1/accounts/{accountId}/templates/{templateId}/documents` | `CreateDocumentFromTemplateRequest`; function `signers` replaces `options.signers` | `DocumentDetails` |
@@ -529,7 +529,7 @@ The SDK applies this table, the signing-step rules, and the collect field-placem
 an invalid pairing raises `ValidationException` instead of costing a round trip. WhatsApp delivery
 requires a paid subscription and costs 0.45 credits per signer. A digital-certificate signer must be
 alone in its signing step, requires account entitlement and a CPF/CNPJ in the signer's
-`government_id` (set through `signers.update` after signer creation), costs 0.5 credits in addition
+`government_id` (set through `signers.update` after signer creation), costs 0.45 credits in addition
 to its notification, requires `method = "virtual"`, and completes through certificate-specific
 signing. `assignments.create` and `assignments.estimateCost` reject `collect` with
 `ValidationCode.DIGITAL_CERTIFICATE_REQUIRES_VIRTUAL_ASSIGNMENT` before sending a request.
@@ -547,7 +547,7 @@ Step 1 signers are notified when the assignment is created. A later step is noti
 signer in all preceding steps has completed. Each assignment consumes one document from the plan
 allowance; when that allowance is exhausted, an extra document costs 1 credit. Email notifications
 cost 0 credits, WhatsApp notifications cost 0.45 credits each, and each digital-certificate signer
-costs 0.5 credits in addition to notification costs. The estimate uses breakdown code
+costs 0.45 credits in addition to notification costs. The estimate uses breakdown code
 `SignatureDigitalCertificate` for that signer cost and may report `PendingPayment`,
 `InsufficientDocuments`, or `InsufficientCredits` in `blocking_reason`.
 
@@ -719,7 +719,6 @@ Enabling signing on update returns a new `secret` once, just as creation does.
 | `ChangePasswordRequest` | `email:String`, `password:String`, `new_password:String` |
 | `SocialLoginRequest` | `provider:"google"`, `token:String`, `has_accepted_terms:Boolean` |
 | `LinkSocialLoginRequest` | `provider:"google"`, `token:String` |
-| `CreateApiKeyRequest` | `password:String` |
 | `CreateWorkspaceRequest` | `name:String`, `notification_sender_type:String?`; compatibility `primary_color:String?`, `secondary_color:String?` |
 | `UpdateWorkspaceRequest` | `name:String?`, `notification_sender_type:String?`; compatibility `primary_color:String?`, `secondary_color:String?` |
 | `CreateSignerRequest` | `full_name:String`, `email:String?`, `whatsapp_phone_number:String?`, `government_id:String?` (CPF or CNPJ; formatting accepted, normalized by the API); deprecated `cpf:String?` (sent as `government_id` when `governmentId` is null), `metadata:Map?` |
@@ -1149,7 +1148,7 @@ Request body carries only what affects pricing — signer IDs, steps, messages, 
 copy receivers are deliberately omitted:
 `blocking_reason` is one of `PendingPayment`, `InsufficientDocuments`, or
 `InsufficientCredits`. A digital-certificate signer adds a `SignatureDigitalCertificate`
-breakdown line worth 0.5 credits on top of its notification.
+breakdown line worth 0.45 credits on top of its notification.
 
 Wire operation: `POST /v1/documents/{documentId}/assignments/estimate-cost`.
 
@@ -1711,33 +1710,6 @@ Response 200 `data` payload (inside `{status,message,data}`); optional members d
 ```
 
 @return Masked key payload, or `null` when the API returns no key payload.
-
-### `authentication.createApiKey`
-
-Creates or rotates the personal key with `POST /users/api-keys`.
-
-Request body: `{"password":"secret"}`. Response `data`: `{"api_key":"full-key-shown-once"}`.
-Generating a new key invalidates the previous key.
-
-Wire operation: `POST /v1/users/api-keys`.
-
-Request body (`application/json`; optional members may be omitted):
-```json
-{
-  "password": "<redacted-value>"
-}
-```
-
-Response 200 `data` payload (inside `{status,message,data}`); optional members depend on document state and permissions:
-```json
-{
-  "api_key": null
-}
-```
-
-@param request Current password used to authorize key generation.
-@return Newly generated full API key; [ApiKeyResponse.apiKey] may be `null` only if the server returns it so.
-@throws ValidationException when the password is blank.
 
 ### `authentication.deleteApiKey`
 
@@ -3233,6 +3205,76 @@ Response 200 `data` payload (inside `{status,message,data}`); optional members d
 @param documentId Stable document identifier.
 @param params Pagination and sort: id for oldest first, -id (default) for newest first.
 @return Activity page with X-Pagination-* metadata.
+
+### `documents.cancel`
+
+Cancels a document that is awaiting signatures or identity review and keeps its files and history.
+The resulting status is `rejected_by_user`. Cancel an open envelope instead of its contained
+document; a document whose signers all completed cannot be cancelled.
+
+Wire operation: `PUT /v1/documents/{documentId}/cancel`.
+
+Request body: none.
+
+Response 200 `data` payload (inside `{status,message,data}`):
+```json
+{
+  "resource": "document",
+  "id": "id-placeholder",
+  "account_id": "account-id-placeholder",
+  "template_id": null,
+  "name": "document.pdf",
+  "status": "rejected_by_user",
+  "artifacts": {
+    "original": "https://example.com/resource",
+    "thumbnail": "https://example.com/resource",
+    "certificated": null,
+    "certificate-page": null,
+    "bundle": null,
+    "pades": null
+  },
+  "is_closed": true,
+  "signing_url": "https://example.com/resource",
+  "verification_code": null,
+  "verification_url": null,
+  "decline_reason": null,
+  "declined_by": null,
+  "tags": [],
+  "assignment": {
+    "resource": "assignment",
+    "id": "assignment-id-placeholder",
+    "document_id": "id-placeholder",
+    "sender_email": "sender@example.com",
+    "method": "virtual",
+    "expires_at": null,
+    "message": null,
+    "signers": [],
+    "copy_receivers": [],
+    "items": [],
+    "summary": {"signer_count": 0, "completed_count": 0, "signers": []},
+    "signing_urls": [],
+    "created_at": "2026-01-01T00:00:00Z"
+  },
+  "pages": [
+    {
+      "id": "page-id-placeholder",
+      "number": 1,
+      "height": 2100,
+      "width": 1275,
+      "download_url": "https://example.com/resource"
+    }
+  ],
+  "envelope_id": null,
+  "envelope": null,
+  "has_contract": false,
+  "created_at": "2026-01-01T00:00:00Z",
+  "updated_at": "2026-01-01T00:00:00Z"
+}
+```
+
+@param documentId Stable document identifier.
+@return Cancelled document, retained with its files and history.
+@throws ValidationException if `documentId` is blank.
 
 ### `documents.delete`
 
@@ -8347,7 +8389,7 @@ Authorization-code exchange response:
 
 ## Scheduled sending and delivery
 
-These methods require a host exposing the staging operations. A host without them can return 404; existing production operations remain available. Use the selected host’s own credentials.
+These methods are part of the live contract. Use the selected host's own credentials.
 
 ### `assignments.getSignerCapacities`
 

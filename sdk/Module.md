@@ -37,4 +37,4 @@ signer-facing downloads require a capability code, while account downloads remai
 Scheduled assignments and envelopes use `assignments.schedule` and `scheduleEnvelope`; list, cancel,
 or send pending requests immediately through the same resource. Document watchers receive completion
 notifications without document access. Signer capacities and delivery timestamps have separate reads.
-These operations require a host exposing the staging contract.
+These operations are part of the live contract.

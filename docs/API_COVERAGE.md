@@ -2,7 +2,7 @@
 
 Integration mappings for the [live API contract](https://api.assinafy.com.br/v1/docs/openapi.json).
 
-Production defines 147 operations and staging defines 157. The SDK maps 156 integration operations across both hosts; the embed-token exchange is performed only by the hosted signing page. The scheduled sending and delivery operations below require their deployment on the chosen host.
+The live contract defines 158 operations. The SDK maps 156 directly: the hosted signing page performs embed-token exchange, and distributed clients do not create personal API keys.
 
 Account calls use an API key or scoped bearer token. Signer calls use the credential-free transport
 and their access code. Download links carry their own token. Public OAuth uses PKCE without a client
@@ -36,6 +36,7 @@ secret; internal token-exchange grants are outside the Android client.
 | `GET /v1/accounts/{accountId}/documents/search` | `documents.search` | apiKeyAuth, bearerAuth |
 | `GET /v1/documents/statuses` | `documents.getStatuses` | apiKeyAuth, bearerAuth |
 | `GET /v1/documents/{documentId}` | `documents.details` | apiKeyAuth, bearerAuth, signerAccessCode |
+| `PUT /v1/documents/{documentId}/cancel` | `documents.cancel` | apiKeyAuth, bearerAuth |
 | `DELETE /v1/documents/{documentId}` | `documents.delete` | apiKeyAuth, bearerAuth |
 | `PATCH /v1/documents/{documentId}` | `documents.rename` | apiKeyAuth, bearerAuth |
 | `GET /v1/documents/{documentId}/download/{artifactName}` | `documents.download` | apiKeyAuth, bearerAuth, signerAccessCode |
@@ -81,7 +82,7 @@ secret; internal token-exchange grants are outside the Android client.
 | `POST /v1/authentication/social-login` | `authentication.socialLogin` | Public |
 | `POST /v1/auth/link-social-login` | `authentication.linkSocialLogin` | apiKeyAuth, bearerAuth |
 | `GET /v1/users/api-keys` | `authentication.getApiKey` | apiKeyAuth, bearerAuth |
-| `POST /v1/users/api-keys` | `authentication.createApiKey` | apiKeyAuth, bearerAuth |
+| `POST /v1/users/api-keys` | Not exposed by the mobile SDK | apiKeyAuth, bearerAuth |
 | `DELETE /v1/users/api-keys` | `authentication.deleteApiKey` | apiKeyAuth, bearerAuth |
 
 ## Contracts
@@ -240,7 +241,7 @@ are described in [TESTING.md](TESTING.md).
 
 ## Scheduled sending and delivery
 
-These operations require a host exposing the [staging contract](https://api.angry-pisco.stage.assinafy.com.br/v1/docs).
+These operations are part of the live contract.
 
 | Operation | SDK entry point | API security schemes |
 |---|---|---|
