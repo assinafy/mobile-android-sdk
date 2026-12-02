@@ -527,7 +527,8 @@ side, and omitting both defaults to Email. Exactly one notification method is al
 
 The SDK applies this table, the signing-step rules, and the collect field-placement rules locally, so
 an invalid pairing raises `ValidationException` instead of costing a round trip. WhatsApp delivery
-requires a paid subscription and costs 0.45 credits per signer. A digital-certificate signer must be
+requires a paid subscription and is priced by plan; use `assignments.estimateCost` for the current
+amount. A digital-certificate signer must be
 alone in its signing step, requires account entitlement and a CPF/CNPJ in the signer's
 `government_id` (set through `signers.update` after signer creation), costs 0.45 credits in addition
 to its notification, requires `method = "virtual"`, and completes through certificate-specific
@@ -546,8 +547,8 @@ field identifiers are trimmed before the request is sent.
 Step 1 signers are notified when the assignment is created. A later step is notified only after every
 signer in all preceding steps has completed. Each assignment consumes one document from the plan
 allowance; when that allowance is exhausted, an extra document costs 1 credit. Email notifications
-cost 0 credits, WhatsApp notifications cost 0.45 credits each, and each digital-certificate signer
-costs 0.45 credits in addition to notification costs. The estimate uses breakdown code
+cost 0 credits, WhatsApp notifications use the workspace plan's price, and each
+digital-certificate signer costs 0.45 credits in addition to notification costs. The estimate uses breakdown code
 `SignatureDigitalCertificate` for that signer cost and may report `PendingPayment`,
 `InsufficientDocuments`, or `InsufficientCredits` in `blocking_reason`.
 
@@ -6195,27 +6196,10 @@ Response 200 `data` payload (inside `{status,message,data}`); optional members d
 @param search Optional free-text document-name query.
 @return Matching full signer documents and any response pagination metadata.
 
-### `signerDocuments.download`
+### `signerDocuments.download` (deprecated overload)
 
-Downloads an artifact from the documented public signer-link route.
-
-Wire request:
-`GET /signers/{signerId}/documents/{documentId}/download/{artifactName}`. This operation has
-an empty OpenAPI security list: it deliberately sends no signer access code, API key, bearer
-token, query parameters, or body. [artifactName] accepts `original`, `certificated`,
-`certificate-page`, `pades`, or `bundle`. The response is raw PDF bytes, except `bundle`,
-which is a ZIP archive.
-
-Wire operation: `GET /v1/signers/{signerId}/documents/{documentId}/download/{artifactName}`.
-
-Request body: none.
-
-Response 200: raw binary bytes (`application/pdf`), without a JSON envelope.
-
-@param signerId Signer ID placed in the public URL path.
-@param documentId Document ID placed in the public URL path.
-@param artifactName Artifact kind; defaults to [DocumentArtifact.ORIGINAL].
-@return Unmodified PDF or ZIP response bytes.
+The three-argument compatibility overload sends no request and raises `ValidationException` because
+signer downloads require an access code. Use the four-argument overload documented below.
 
 ### `signerDocuments.getIdentityVerification`
 
@@ -8503,6 +8487,7 @@ Response 200 `data` payload:
   ],
   "status": "pending",
   "send_at": "2027-01-01T12:00:00Z",
+  "next_attempt_at": null,
   "assignment_id": null,
   "envelope_id": null,
   "failure_reason": null,
@@ -8582,6 +8567,7 @@ Response 200 `data` payload:
   ],
   "status": "pending",
   "send_at": "2027-01-01T12:00:00Z",
+  "next_attempt_at": null,
   "assignment_id": null,
   "envelope_id": null,
   "failure_reason": null,
@@ -8613,6 +8599,7 @@ Response 200 `data` payload:
     ],
     "status": "pending",
     "send_at": "2027-01-01T12:00:00Z",
+    "next_attempt_at": null,
     "assignment_id": null,
     "envelope_id": null,
     "failure_reason": null,
@@ -8642,6 +8629,7 @@ Response 200 `data` payload:
   ],
   "status": "cancelled",
   "send_at": "2027-01-01T12:00:00Z",
+  "next_attempt_at": null,
   "assignment_id": null,
   "envelope_id": null,
   "failure_reason": null,
@@ -8670,6 +8658,7 @@ Response 200 `data` payload:
   ],
   "status": "sent",
   "send_at": "2027-01-01T12:00:00Z",
+  "next_attempt_at": null,
   "assignment_id": "assignment-placeholder",
   "envelope_id": null,
   "failure_reason": null,

@@ -18,6 +18,10 @@ data class RegisterWebhookRequest(
     @SerializedName("events") val events: List<String>? = null,
     @SerializedName("is_active") val isActive: Boolean = true,
 ) {
+    /** Returns request diagnostics without exposing URL query credentials. */
+    override fun toString(): String =
+        "RegisterWebhookRequest(url=***, email=$email, events=$events, isActive=$isActive)"
+
     /** Standard event selection used when a registration does not provide one. */
     companion object {
         /** Default subscription used when [events] is null. */

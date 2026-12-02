@@ -3,9 +3,9 @@
 ## Supported build environment
 
 - Gradle Wrapper 9.9.3; use `./gradlew`, not a machine-wide Gradle installation.
-- JDK 25 LTS to run Gradle and Android Gradle Plugin 9.5.2 with built-in Kotlin support and Kotlin compiler 2.4.21.
+- JDK 25 LTS to run Gradle and Android Gradle Plugin 9.5.3 with built-in Kotlin support and Kotlin compiler 2.4.21.
 - Java 17 toolchain and bytecode for the published library.
-- Android SDK platform 37.0 and Build Tools 36.0.0.
+- Android SDK platform 37.0 and Build Tools 37.0.0.
 - Android API 21 minimum at runtime. The consuming application owns `targetSdk`.
 
 The wrapper distribution checksum is pinned in `gradle/wrapper/gradle-wrapper.properties`. The
@@ -38,7 +38,7 @@ Useful focused checks:
 ./gradlew :sdk:assembleRelease --no-daemon
 ```
 
-AGP 9.5.2 exposes the library's configured debug unit-test variant; `:sdk:test` is the aggregate
+AGP 9.5.3 exposes the library's configured debug unit-test variant; `:sdk:test` is the aggregate
 task and runs every configured unit-test variant.
 
 Test reports are written below `sdk/build/reports/tests/` and

@@ -26,7 +26,7 @@ RUN mkdir -p "${ANDROID_HOME}/cmdline-tools" \
     && rm /tmp/android-command-line-tools.zip
 
 RUN android sdk install \
-        "build-tools/36.0.0" \
+        "build-tools/37.0.0" \
         "platform-tools" \
         "platforms/android-37.0" \
     && test -f "${ANDROID_HOME}/platforms/android-37.0/android.jar"

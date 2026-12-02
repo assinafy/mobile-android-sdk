@@ -7,12 +7,12 @@ Coroutine-first Kotlin client for the [Assinafy API v1](https://api.assinafy.com
 ## Requirements and installation
 
 - Android API 21+, Java 17 consumer bytecode, and TLS 1.2+.
-- SDK build: Kotlin 2.4.21, Gradle 9.9.3, AGP 9.5.2, and JDK 25 LTS.
+- SDK build: Kotlin 2.4.21, Gradle 9.9.3, AGP 9.5.3, and JDK 25 LTS.
 - Runtime dependencies: OkHttp 5, Gson, and kotlinx-coroutines-core.
 
 ```kotlin
 // settings.gradle.kts: google(); mavenCentral()
-dependencies { implementation("com.assinafy:assinafy-android-sdk:2.11.0") }
+dependencies { implementation("com.assinafy:assinafy-android-sdk:2.12.0") }
 ```
 
 The AAR declares `INTERNET` and ships consumer R8 rules. See [API_REFERENCE.md](docs/API_REFERENCE.md) for every operation and payload, [API_COVERAGE.md](docs/API_COVERAGE.md) for the endpoint map, and [TESTING.md](docs/TESTING.md) for test tiers.
@@ -140,7 +140,7 @@ For embedding, register an HTTPS origin through `embeddedSigning.addOrigin` on y
 
 ## Scheduled sends and delivery
 
-On hosts exposing scheduled sends, use `assignments.schedule(document.id, request, sendAt)` with Unix seconds one hour to 90 days ahead, or `scheduleEnvelope(envelopeRequest.copy(idempotencyKey = null), sendAt)`. Nothing is sent or charged until execution. Follow `listScheduledSends`, cancel with `cancelScheduledSend`, or execute with `sendScheduledNow`; a refused immediate send remains pending. Expirations must be at least two hours after send time.
+On hosts exposing scheduled sends, use `assignments.schedule(document.id, request, sendAt)` with Unix seconds one hour to 90 days ahead, or `scheduleEnvelope(envelopeRequest.copy(idempotencyKey = null), sendAt)`. Nothing is sent or charged until execution. Follow `listScheduledSends`; `nextAttemptAt` identifies a pending send postponed by the daily limit. Cancel with `cancelScheduledSend`, or execute with `sendScheduledNow`; a refused immediate send remains pending. Expirations must be at least two hours after send time.
 
 Set `SignerReference.signAs = SignerCapacity.WITNESS` before creating/scheduling an assignment; read it with `getSignerCapacities`. Use `documents.setWatchers(document.id, contactIds)` for completion emails without access or files, and `assignments.getNotificationHistory(document.id)` for delivery/open times. Estimate an envelope reminder with `envelopes.estimateResendCost` before resending. See [payloads and host availability](docs/API_REFERENCE.md).
 

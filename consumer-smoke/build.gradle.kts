@@ -7,6 +7,7 @@ val sdkVersion = project(":sdk").version.toString()
 
 android {
     namespace = "com.assinafy.smoke"
+    buildToolsVersion = "37.0.0"
     compileSdk {
         version = release(37) {
             minorApiLevel = 0

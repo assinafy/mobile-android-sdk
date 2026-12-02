@@ -2,7 +2,10 @@
 
 Integration mappings for the [live API contract](https://api.assinafy.com.br/v1/docs/openapi.json).
 
-The live contract defines 158 operations. The SDK maps 156 directly: the hosted signing page performs embed-token exchange, and distributed clients do not create personal API keys.
+The current OpenAPI document defines 147 operations. This index also retains 11 deployed
+authentication, MFA, social-login and API-key routes that the document omits. Of these 158 indexed
+operations, the SDK maps 156 directly: the hosted signing page performs embed-token exchange, and
+distributed clients do not create personal API keys.
 
 Account calls use an API key or scoped bearer token. Signer calls use the credential-free transport
 and their access code. Download links carry their own token. Public OAuth uses PKCE without a client

@@ -41,7 +41,12 @@ class OAuthResourceTest {
     @Test
     fun `authorization validates public registration scope state and PKCE before network`() {
         val mock = MockApiHttpClient()
-        listOf(config.copy(clientId = " "), config.copy(redirectUri = "http://myapp.example/callback"), config.copy(redirectUri = "https://myapp.example/callback#x")).forEach {
+        listOf(
+            config.copy(clientId = " "),
+            config.copy(clientId = " client-123 "),
+            config.copy(redirectUri = "http://myapp.example/callback"),
+            config.copy(redirectUri = "https://myapp.example/callback#x"),
+        ).forEach {
             assertThatThrownBy { resource(mock, it).authorizationRequest() }.isInstanceOf(ValidationException::class.java)
         }
         val oauth = resource(mock)

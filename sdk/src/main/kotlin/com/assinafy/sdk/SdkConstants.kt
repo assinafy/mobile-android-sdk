@@ -85,7 +85,7 @@ object VerificationMethod {
 
     /**
      * One-time code sent over WhatsApp. Requires the signer's `whatsapp_phone_number` and a paid
-     * subscription; it forces the WhatsApp notification channel, so the signer costs 0.45 credits.
+     * subscription; it forces the plan-priced WhatsApp notification channel. Use the cost estimate.
      */
     const val WHATSAPP = "Whatsapp"
 
@@ -118,7 +118,7 @@ object NotificationMethod {
 
     /**
      * WhatsApp message carrying the signing link. Requires the signer's `whatsapp_phone_number` and
-     * a paid subscription; costs 0.45 credits per signer, charged again on every resend.
+     * a paid subscription; its plan-specific price is charged per signer and again on every resend.
      */
     const val WHATSAPP = "Whatsapp"
 

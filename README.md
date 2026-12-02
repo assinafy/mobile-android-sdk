@@ -7,12 +7,12 @@ Cliente Kotlin coroutine-first para a [API Assinafy v1](https://api.assinafy.com
 ## Requisitos e instalação
 
 - Android API 21+, Java 17 para o consumidor e TLS 1.2+.
-- Build do SDK: Kotlin 2.4.21, Gradle 9.9.3, AGP 9.5.2 e JDK 25 LTS.
+- Build do SDK: Kotlin 2.4.21, Gradle 9.9.3, AGP 9.5.3 e JDK 25 LTS.
 - Dependências de runtime: OkHttp 5, Gson e kotlinx-coroutines-core.
 
 ```kotlin
 // settings.gradle.kts: google(); mavenCentral()
-dependencies { implementation("com.assinafy:assinafy-android-sdk:2.11.0") }
+dependencies { implementation("com.assinafy:assinafy-android-sdk:2.12.0") }
 ```
 
 O AAR declara `INTERNET` e inclui regras R8 de consumidor. Veja [API_REFERENCE.md](docs/API_REFERENCE.md) para toda operação e payload, [API_COVERAGE.md](docs/API_COVERAGE.md) para o mapa de endpoints e [TESTING.md](docs/TESTING.md) para os testes.
@@ -140,7 +140,7 @@ Para incorporar, registre uma origem HTTPS com `embeddedSigning.addOrigin` no ba
 
 ## Envios agendados e entrega
 
-Nos hosts com agendamento, use `assignments.schedule(document.id, request, sendAt)` com segundos Unix de uma hora a 90 dias no futuro, ou `scheduleEnvelope(envelopeRequest.copy(idempotencyKey = null), sendAt)`. Nada é enviado ou cobrado antes da execução. Acompanhe `listScheduledSends`, cancele com `cancelScheduledSend` ou execute com `sendScheduledNow`; uma tentativa imediata recusada continua pendente. A expiração deve ocorrer pelo menos duas horas após o envio.
+Nos hosts com agendamento, use `assignments.schedule(document.id, request, sendAt)` com segundos Unix de uma hora a 90 dias no futuro, ou `scheduleEnvelope(envelopeRequest.copy(idempotencyKey = null), sendAt)`. Nada é enviado ou cobrado antes da execução. Acompanhe `listScheduledSends`; `nextAttemptAt` indica um envio pendente adiado pelo limite diário. Cancele com `cancelScheduledSend` ou execute com `sendScheduledNow`; uma tentativa imediata recusada continua pendente. A expiração deve ocorrer pelo menos duas horas após o envio.
 
 Defina `SignerReference.signAs = SignerCapacity.WITNESS` antes de criar/agendar a assinatura; consulte `getSignerCapacities`. Use `documents.setWatchers(document.id, contactIds)` para avisos de conclusão sem acesso ou arquivos, e `assignments.getNotificationHistory(document.id)` para horários de entrega/abertura. Consulte `envelopes.estimateResendCost` antes de reenviar um lembrete. Veja [payloads e disponibilidade por host](docs/API_REFERENCE.md).
 

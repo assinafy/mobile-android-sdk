@@ -33,7 +33,7 @@ class ScheduledSendTest {
             listOf(SignerReference.ofId(" signer ")),
             listOf(EnvelopeDocumentRequest(" doc ", listOf(" signer "))),
         )
-    private val scheduled = """{"resource":"scheduled_send","id":"scheduled","type":"assignment","document_ids":["doc"],"status":"pending","send_at":"2027-01-01T12:00:00Z","assignment_id":null,"envelope_id":null,"failure_reason":null,"created_at":"2027-01-01T10:00:00Z","processed_at":null}"""
+    private val scheduled = """{"resource":"scheduled_send","id":"scheduled","type":"assignment","document_ids":["doc"],"status":"pending","send_at":"2027-01-01T12:00:00Z","next_attempt_at":"2027-01-02T12:00:00Z","assignment_id":null,"envelope_id":null,"failure_reason":null,"created_at":"2027-01-01T10:00:00Z","processed_at":null}"""
 
     private fun response(data: String) = HttpRawResponse(200, """{"status":200,"data":$data}""", emptyMap())
 
@@ -61,6 +61,7 @@ class ScheduledSendTest {
             )
             assertThat(result.status).isEqualTo(ScheduledSendStatus.PENDING)
             assertThat(result.documentIds).containsExactly("doc")
+            assertThat(result.nextAttemptAt).isEqualTo("2027-01-02T12:00:00Z")
             assertThat(result.assignmentId).isNull()
             assertThat(result.processedAt).isNull()
             assertThat(mock.callCount()).isEqualTo(1)

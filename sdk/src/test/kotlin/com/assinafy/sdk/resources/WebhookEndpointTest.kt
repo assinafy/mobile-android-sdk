@@ -4,7 +4,11 @@ import com.assinafy.sdk.exceptions.ApiException
 import com.assinafy.sdk.exceptions.ValidationException
 import com.assinafy.sdk.helper.MockApiHttpClient
 import com.assinafy.sdk.http.HttpRawResponse
+import com.assinafy.sdk.models.WebhookDispatch
+import com.assinafy.sdk.models.WebhookEndpoint
+import com.assinafy.sdk.models.WebhookSubscription
 import com.assinafy.sdk.request.CreateWebhookEndpointRequest
+import com.assinafy.sdk.request.RegisterWebhookRequest
 import com.assinafy.sdk.request.UpdateWebhookEndpointRequest
 import com.assinafy.sdk.request.WebhookDispatchParams
 import com.google.gson.Gson
@@ -70,12 +74,30 @@ class WebhookEndpointTest {
         val resource = WebhookResource(mock, "acc")
         listOf(
             CreateWebhookEndpointRequest("ftp://example.com", "ops@example.com", listOf("document_ready")),
+            CreateWebhookEndpointRequest("https://user:password@example.com", "ops@example.com", listOf("document_ready")),
+            CreateWebhookEndpointRequest("https://example.com/hook#fragment", "ops@example.com", listOf("document_ready")),
+            CreateWebhookEndpointRequest("https://example.com:65536/hook", "ops@example.com", listOf("document_ready")),
             CreateWebhookEndpointRequest("https://example.com", "not-an-email", listOf("document_ready")),
             CreateWebhookEndpointRequest("https://example.com", "ops@example.com", emptyList()),
         ).forEach { request ->
             assertThatThrownBy { runBlocking { resource.createEndpoint(request) } }.isInstanceOf(ValidationException::class.java)
         }
         assertThat(mock.callCount()).isZero
+    }
+
+    @Test
+    fun `webhook diagnostics redact URL query credentials`() {
+        val url = "https://example.com/hook?token=token-value"
+        val values = listOf(
+            WebhookSubscription(url = url),
+            WebhookDispatch(id = "dispatch", event = "document_ready", endpoint = url),
+            WebhookEndpoint(id = "endpoint", url = url),
+            CreateWebhookEndpointRequest(url, "ops@example.com", listOf("document_ready")),
+            UpdateWebhookEndpointRequest(url = url),
+            RegisterWebhookRequest(url, "ops@example.com"),
+        )
+
+        values.forEach { assertThat(it.toString()).doesNotContain(url, "token-value") }
     }
 
     @Test

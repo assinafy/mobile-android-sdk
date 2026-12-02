@@ -708,7 +708,15 @@ class WebhookResource internal constructor(
             throw ValidationException("Invalid webhook URL", mapOf("url" to url))
         }
         val scheme = uri.scheme?.lowercase()
-        if ((scheme != "https" && scheme != "http") || uri.host.isNullOrBlank()) {
+        if ((scheme != "https" && scheme != "http") ||
+            uri.host.isNullOrBlank() ||
+            uri.rawUserInfo != null ||
+            uri.rawFragment != null ||
+            (
+                uri.port != -1 &&
+                    uri.port !in 1..65535
+                )
+        ) {
             throw ValidationException("Invalid webhook URL", mapOf("url" to url))
         }
         return normalized

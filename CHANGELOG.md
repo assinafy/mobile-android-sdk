@@ -2,6 +2,23 @@
 
 All notable changes to the Assinafy Android SDK will be documented in this file.
 
+## [2.12.0] - 2026-12-02
+
+### Added
+
+- Expose a scheduled send's `nextAttemptAt` when the service postpones a pending send.
+
+### Changed
+
+- Use Android Gradle Plugin 9.5.3 and Android SDK Build Tools 37.0.0.
+- Describe WhatsApp notification pricing as plan-specific and direct callers to cost estimates.
+
+### Fixed
+
+- Require a signer access code for every signer document download, including the deprecated overload.
+- Redact webhook destination URLs from diagnostics and reject embedded credentials, fragments and invalid ports.
+- Reject OAuth client IDs with surrounding whitespace before a request is sent.
+
 ## [2.11.0] - 2026-11-30
 
 ### Added

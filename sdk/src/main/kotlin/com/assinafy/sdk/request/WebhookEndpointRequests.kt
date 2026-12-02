@@ -19,7 +19,12 @@ data class CreateWebhookEndpointRequest(
     @SerializedName("name") val name: String? = null,
     @SerializedName("is_active") val isActive: Boolean? = null,
     @SerializedName("signing_enabled") val signingEnabled: Boolean? = null,
-)
+) {
+    /** Returns request diagnostics without exposing URL query credentials. */
+    override fun toString(): String =
+        "CreateWebhookEndpointRequest(url=***, email=$email, events=$events, name=$name, " +
+            "isActive=$isActive, signingEnabled=$signingEnabled)"
+}
 
 /**
  * JSON body for `PUT /accounts/{accountId}/webhooks/endpoints/{endpointId}`. Only non-null
@@ -40,4 +45,9 @@ data class UpdateWebhookEndpointRequest(
     @SerializedName("name") val name: String? = null,
     @SerializedName("is_active") val isActive: Boolean? = null,
     @SerializedName("signing_enabled") val signingEnabled: Boolean? = null,
-)
+) {
+    /** Returns request diagnostics without exposing URL query credentials. */
+    override fun toString(): String =
+        "UpdateWebhookEndpointRequest(url=${if (url == null) "null" else "***"}, email=$email, events=$events, " +
+            "name=$name, isActive=$isActive, signingEnabled=$signingEnabled)"
+}

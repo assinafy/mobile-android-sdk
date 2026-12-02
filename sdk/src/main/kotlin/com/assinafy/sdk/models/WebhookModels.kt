@@ -22,7 +22,12 @@ data class WebhookSubscription(
     @SerializedName("updated_at") val updatedAt: String? = null,
     @SerializedName("is_held") val isHeld: Boolean? = null,
     @SerializedName("held_since") val heldSince: Long? = null,
-)
+) {
+    /** Returns subscription diagnostics without exposing URL query credentials. */
+    override fun toString(): String =
+        "WebhookSubscription(url=${if (url == null) "null" else "***"}, email=$email, events=$events, " +
+            "isActive=$isActive, updatedAt=$updatedAt, isHeld=$isHeld, heldSince=$heldSince)"
+}
 
 /**
  * Webhook event type advertised by the API.
@@ -76,7 +81,13 @@ data class WebhookDispatch(
     @SerializedName("kind") val kind: String? = null,
     @SerializedName("will_retry") val willRetry: Boolean? = null,
     @SerializedName("duration_ms") val durationMs: Long? = null,
-)
+) {
+    /** Returns delivery diagnostics without exposing URL query credentials. */
+    override fun toString(): String =
+        "WebhookDispatch(id=$id, event=$event, endpoint=${if (endpoint == null) "null" else "***"}, " +
+            "delivered=$delivered, httpStatus=$httpStatus, attempt=$attempt, kind=$kind, " +
+            "willRetry=$willRetry, durationMs=$durationMs)"
+}
 
 /**
  * Webhook delivery envelope parsed by [com.assinafy.sdk.support.WebhookVerifier].
@@ -139,7 +150,7 @@ data class WebhookEndpoint(
     @SerializedName("resource") val resource: String? = null,
 ) {
     /** Returns endpoint diagnostics with the signing secret redacted. */
-    override fun toString(): String = "WebhookEndpoint(id=$id, name=$name, url=$url, email=$email, events=$events, " +
+    override fun toString(): String = "WebhookEndpoint(id=$id, name=$name, url=***, email=$email, events=$events, " +
         "isActive=$isActive, signingEnabled=$signingEnabled, createdAt=$createdAt, updatedAt=$updatedAt, " +
         "secret=${if (secret == null) "null" else "***"})"
 }

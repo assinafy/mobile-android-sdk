@@ -21,21 +21,12 @@ import com.assinafy.sdk.util.ResponseHandler
 import com.assinafy.sdk.util.requireValidEmail
 import com.google.gson.JsonElement
 
-private val SIGNER_ARTIFACT_NAMES = setOf(
-    DocumentArtifact.ORIGINAL,
-    DocumentArtifact.CERTIFICATED,
-    DocumentArtifact.CERTIFICATE_PAGE,
-    DocumentArtifact.PADES,
-    DocumentArtifact.BUNDLE,
-)
-
 /**
  * Signer-facing document and signing operations from the Assinafy v1 API.
  *
  * The supplied [http] client must be auth-free: these endpoints authenticate with the
- * `signer-access-code` query parameter, except [download], whose OpenAPI security list is empty.
- * This separation prevents a workspace API key or bearer token from being sent to public signing
- * links or artifact URLs.
+ * `signer-access-code` query parameter. This separation prevents a workspace API key or bearer
+ * token from being sent to public signing links or artifact URLs.
  *
  * @param http Auth-free transport configured with an Assinafy v1 base URL.
  */
@@ -1283,47 +1274,29 @@ class SignerDocumentResource internal constructor(
     }
 
     /**
-     * Downloads an artifact from the documented public signer-link route.
+     * Compatibility overload retained for callers compiled before signer downloads required an
+     * access code. No request is sent; use the four-argument overload.
      *
-     * Wire request:
-     * `GET /signers/{signerId}/documents/{documentId}/download/{artifactName}`. This operation has
-     * an empty OpenAPI security list: it deliberately sends no signer access code, API key, bearer
-     * token, query parameters, or body. [artifactName] accepts `original`, `certificated`,
-     * `certificate-page`, `pades`, or `bundle`. The response is raw PDF bytes, except `bundle`,
-     * which is a ZIP archive.
-     *
-     * Wire operation: `GET /v1/signers/{signerId}/documents/{documentId}/download/{artifactName}`.
+     * Wire operation: none. `GET /v1/signers/{signerId}/documents/{documentId}/download/original`
+     * requires the `signer-access-code` query parameter.
      *
      * Request body: none.
      *
-     * Response 200: raw binary bytes (`application/pdf`), without a JSON envelope.
+     * Response: none; this overload always raises [ValidationException].
      *
-     * @param signerId Signer ID placed in the public URL path.
-     * @param documentId Document ID placed in the public URL path.
-     * @param artifactName Artifact kind; defaults to [DocumentArtifact.ORIGINAL].
-     * @return Unmodified PDF or ZIP response bytes.
+     * @param signerId Signer ID retained for source and binary compatibility.
+     * @param documentId Document ID retained for source and binary compatibility.
+     * @param artifactName Artifact kind retained for source and binary compatibility.
+     * @throws ValidationException always, because a signer access code is required.
      */
     @Deprecated("Use download(signerId, documentId, artifactName, signerAccessCode); downloads now require a signer code")
     suspend fun download(
         signerId: String,
         documentId: String,
         artifactName: String = DocumentArtifact.ORIGINAL,
-    ): ByteArray {
-        val sid = requireId(signerId, "Signer ID")
-        val did = requireId(documentId, "Document ID")
-        val artifact = requireId(artifactName, "Artifact name")
-        if (artifact !in SIGNER_ARTIFACT_NAMES) {
-            throw ValidationException(
-                "Artifact name must be one of: ${SIGNER_ARTIFACT_NAMES.joinToString()}",
-            )
-        }
-        return callBinary("Failed to download signer document artifact") {
-            http.getBinary(
-                "/signers/${pathSegment(sid)}/documents/${pathSegment(did)}/download/" +
-                    pathSegment(artifact),
-            )
-        }
-    }
+    ): ByteArray = throw ValidationException(
+        "Signer access code is required; use download(signerId, documentId, artifactName, signerAccessCode)",
+    )
 
     /**
      * Reads the hosted identity-document verification state.

@@ -11,7 +11,7 @@ plugins {
 
 group = "com.assinafy"
 // Honor a release-automation -Pversion override and otherwise use the released version.
-version = (findProperty("version") as String?)?.takeIf { it.isNotBlank() && it != "unspecified" } ?: "2.11.0"
+version = (findProperty("version") as String?)?.takeIf { it.isNotBlank() && it != "unspecified" } ?: "2.12.0"
 
 val okHttpVersion = "5.5.1"
 // Gson 2.15 requires Android API 24; retain API 21 compatibility.
@@ -27,7 +27,7 @@ android {
             minorApiLevel = 0
         }
     }
-    buildToolsVersion = "36.0.0"
+    buildToolsVersion = "37.0.0"
 
     defaultConfig {
         minSdk = 21

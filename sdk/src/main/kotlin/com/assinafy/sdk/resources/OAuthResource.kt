@@ -629,7 +629,9 @@ class OAuthResource internal constructor(
                     "user connect again.",
             )
         }
-        requireId(app.clientId, "OAuth client ID")
+        if (app.clientId != requireId(app.clientId, "OAuth client ID")) {
+            throw ValidationException("OAuth client ID must not contain surrounding whitespace")
+        }
         requireHttpsUri(app.redirectUri, "OAuth redirect URI")
         requireHttpsUri(app.authorizationServerUrl, "OAuth authorization server", allowQuery = false)
         app.resource?.let { requireHttpsUri(it, "OAuth resource indicator") }

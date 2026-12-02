@@ -421,7 +421,7 @@ class LiveIntegrationTest {
         val downloadable = documents.data.firstOrNull { it.artifacts?.original != null }
         assumeTrue(downloadable != null, "Signer access-code fixture needs a document with an original artifact")
         assertThat(
-            sdk.signerDocuments.download(signer.id, downloadable!!.id, DocumentArtifact.ORIGINAL)
+            sdk.signerDocuments.download(signer.id, downloadable!!.id, DocumentArtifact.ORIGINAL, signerAccessCode)
                 .copyOf(PDF_MAGIC.size)
                 .contentEquals(PDF_MAGIC),
         ).isTrue()

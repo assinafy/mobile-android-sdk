@@ -9,6 +9,7 @@ import com.google.gson.annotations.SerializedName
  * @property documentIds Documents to send; deleted documents are omitted.
  * @property status State from [com.assinafy.sdk.ScheduledSendStatus].
  * @property sendAt ISO-8601 scheduled send time.
+ * @property nextAttemptAt ISO-8601 retry time while a pending send is postponed, or null.
  * @property assignmentId Created assignment after a successful assignment send.
  * @property envelopeId Created envelope, or null before sending or after its deletion.
  * @property failureReason Portuguese refusal reason when failed.
@@ -28,7 +29,11 @@ data class ScheduledSend(
     @SerializedName("created_at") val createdAt: String? = null,
     @SerializedName("processed_at") val processedAt: String? = null,
     @SerializedName("resource") val resource: String? = null,
-)
+) {
+    // shortcut: kept out of the constructor for v2 binary compatibility; move it there in the next major release.
+    @SerializedName("next_attempt_at")
+    val nextAttemptAt: String? = null
+}
 
 /**
  * A sender-declared signer capacity, separate from the signing projection.

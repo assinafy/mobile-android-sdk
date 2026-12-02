@@ -426,20 +426,13 @@ class SignerDocumentResourceTest {
     }
 
     @Test
-    fun `download uses the public artifact route without any credentials or query`() = runTest {
-        val pdf = "%PDF".toByteArray()
-        val http = MockApiHttpClient(binaryResponse = pdf)
+    fun `legacy download refuses to send without a signer access code`() {
+        val http = MockApiHttpClient()
 
-        val result = SignerDocumentResource(http).download("signer/1", "doc 1", DocumentArtifact.CERTIFICATED)
-
-        assertThat(http.lastCall()).isEqualTo(
-            MockApiHttpClient.Call(
-                "GET_BINARY",
-                "/signers/signer%2F1/documents/doc%201/download/certificated",
-            ),
-        )
-        assertThat(http.lastCall().path).doesNotContain("?").doesNotContain("code")
-        assertThat(result).containsExactly(*pdf)
+        assertThatThrownBy {
+            runBlocking { SignerDocumentResource(http).download("signer", "doc", DocumentArtifact.ORIGINAL) }
+        }.isInstanceOf(ValidationException::class.java)
+        assertThat(http.callCount()).isZero()
     }
 
     @Test
