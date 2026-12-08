@@ -28,9 +28,11 @@ filtered pages, link signed amendments and renew or terminate with version preco
 amounts use BigDecimal and explicit clears preserve partial-update semantics. Contract events and
 owner notification preferences accompany the signing workflow. All non-loopback API URLs require HTTPS.
 
-Envelopes send ordered documents with one invitation per signer. Embedded signing uses allowed
-origins and single-use sessions minted by a trusted backend. Creation supports spending ceilings
-and explicit idempotency keys. Workspace entitlements, balances and notification policy are separate
+Envelopes send ordered documents with one invitation per signer. Assignments and envelopes support
+daily or weekly email reminders, and signers can disable them through their access code. Uploads
+accept PDF, DOC, DOCX and ODT; guarded deletion can require a document to remain unassigned.
+Embedded signing uses allowed origins and single-use sessions minted by a trusted backend. Creation
+supports spending ceilings and explicit idempotency keys. Workspace entitlements, balances and notification policy are separate
 from personal push preferences. Certified copies are delivered only to the original signing contact;
 signer-facing downloads require a capability code, while account downloads remain authenticated.
 

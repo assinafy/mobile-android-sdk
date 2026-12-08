@@ -73,8 +73,9 @@ class DocumentResource internal constructor(
 ) : BaseResource(http, defaultAccountId, logger) {
 
     /**
-     * Uploads a PDF (`POST /accounts/{accountId}/documents`, multipart). Validated locally: must be a
-     * non-empty `.pdf` ≤ 25 MB. The service accepts at most 2,000 PDF pages.
+     * Uploads a document (`POST /accounts/{accountId}/documents`, multipart). Validated locally:
+     * must be a non-empty PDF, DOC, DOCX, or ODT file of at most 25 MB. Office documents are
+     * converted to PDF by the service; the resulting PDF accepts at most 2,000 pages.
      *
      * Request body: `multipart/form-data` with one `file` part. When [metadata] is supplied the
      * request also carries `name` and a JSON-string `metadata` part, a deployed-service extension
@@ -116,12 +117,14 @@ class DocumentResource internal constructor(
      * }
      * ```
      *
-     * @param fileData Complete PDF bytes, beginning with the `%PDF-` signature.
-     * @param fileName Non-blank `.pdf` multipart file name.
-     * @param metadata Optional legacy metadata serialized as a JSON string part.
+     * @param fileData Complete PDF, DOC, DOCX, or ODT bytes with the matching file signature.
+     * @param fileName Multipart file name ending in `.pdf`, `.doc`, `.docx`, or `.odt`.
+     * @param metadata Optional legacy metadata serialized as a JSON string part. This extension is
+     * supported only for PDF uploads.
      * @param accountId Account override; otherwise the client's default account is used.
      * @return Uploaded document identity and initial processing state.
-     * @throws com.assinafy.sdk.exceptions.ValidationException on a non-PDF, empty, or oversized file.
+     * @throws com.assinafy.sdk.exceptions.ValidationException on an unsupported, mismatched,
+     * empty, or oversized file, or when [metadata] accompanies a non-PDF file.
      */
     suspend fun upload(
         fileData: ByteArray,
@@ -129,13 +132,16 @@ class DocumentResource internal constructor(
         metadata: Map<String, Any>? = null,
         accountId: String? = null,
     ): DocumentUploadResponse {
-        validateUpload(fileData, fileName)
+        val contentType = validateUpload(fileData, fileName)
+        if (metadata != null && contentType != PDF_CONTENT_TYPE) {
+            throw ValidationException("Metadata is supported only for PDF uploads", mapOf("fileName" to fileName))
+        }
         val id = accountId(accountId)
         logger.info("Uploading document", mapOf("fileName" to fileName, "size" to fileData.size))
         val document = call("Document upload failed", DocumentUploadResponse::class.java) {
             val path = "/accounts/${pathSegment(id)}/documents"
             if (metadata == null) {
-                http.postMultipartFile(path, "file", fileName, fileData, "application/pdf")
+                http.postMultipartFile(path, "file", fileName, fileData, contentType)
             } else {
                 http.postMultipart(path, fileName, fileData, fileName, toJson(metadata))
             }
@@ -1113,8 +1119,33 @@ class DocumentResource internal constructor(
      * @param documentId Stable document identifier.
      */
     suspend fun delete(documentId: String) {
+        deleteDocument(documentId, null)
+    }
+
+    /**
+     * Deletes a document only when its assignment state matches the requested guard.
+     *
+     * Wire operation: `DELETE /v1/documents/{documentId}?unassigned_only={boolean}`
+     *
+     * Request body: none.
+     *
+     * Response `data` inside `{status,message,data}`:
+     * ```json
+     * []
+     * ```
+     *
+     * @param documentId Stable document identifier.
+     * @param unassignedOnly When true, refuses to delete a document that already has an assignment.
+     * When false, explicitly permits the server's ordinary deletion rules.
+     */
+    suspend fun delete(documentId: String, unassignedOnly: Boolean) {
+        deleteDocument(documentId, unassignedOnly)
+    }
+
+    private suspend fun deleteDocument(documentId: String, unassignedOnly: Boolean?) {
         val id = requireId(documentId, "Document ID")
-        callVoid("Failed to delete document") { http.delete("/documents/${pathSegment(id)}") }
+        val query = queryString("unassigned_only" to unassignedOnly)
+        callVoid("Failed to delete document") { http.delete("/documents/${pathSegment(id)}$query") }
     }
 
     /**
@@ -2260,29 +2291,43 @@ class DocumentResource internal constructor(
         }
     }
 
-    private fun validateUpload(fileData: ByteArray, fileName: String) {
+    private fun validateUpload(fileData: ByteArray, fileName: String): String {
         if (fileData.isEmpty()) throw ValidationException("File data is empty", mapOf("fileName" to fileName))
-        if (!fileName.lowercase().endsWith(".pdf")) {
-            throw ValidationException("Only PDF files are supported", mapOf("fileName" to fileName))
-        }
         if (fileData.size > SdkConstants.MAX_UPLOAD_BYTES) {
             throw ValidationException(
                 "File size exceeds maximum allowed (25MB)",
                 mapOf("fileSize" to fileData.size, "maxSize" to SdkConstants.MAX_UPLOAD_BYTES),
             )
         }
-        if (fileData.size < PDF_MAGIC.size || PDF_MAGIC.indices.any { fileData[it] != PDF_MAGIC[it] }) {
-            throw ValidationException("File content is not a PDF", mapOf("fileName" to fileName))
+        val fileType = UPLOAD_TYPES[fileName.substringAfterLast('.', "").lowercase()]
+            ?: throw ValidationException("Supported file types are PDF, DOC, DOCX, and ODT", mapOf("fileName" to fileName))
+        if (!fileData.startsWith(fileType.magic)) {
+            throw ValidationException("File content does not match its extension", mapOf("fileName" to fileName))
         }
+        return fileType.contentType
     }
 
-    /** PDF upload and token-delivery validation constants. */
+    private fun ByteArray.startsWith(prefix: ByteArray): Boolean =
+        size >= prefix.size && prefix.indices.all { this[it] == prefix[it] }
+
+    /** Document upload and token-delivery validation constants. */
     companion object {
         private const val ACCESS_TOKEN_CHANNEL = "email"
+        private const val PDF_CONTENT_TYPE = "application/pdf"
         private val PDF_MAGIC = "%PDF-".toByteArray(Charsets.US_ASCII)
+        private val DOC_MAGIC = byteArrayOf(0xD0.toByte(), 0xCF.toByte(), 0x11, 0xE0.toByte(), 0xA1.toByte(), 0xB1.toByte(), 0x1A, 0xE1.toByte())
+        private val ZIP_MAGIC = byteArrayOf(0x50, 0x4B, 0x03, 0x04)
+        private val UPLOAD_TYPES = mapOf(
+            "pdf" to UploadType(PDF_CONTENT_TYPE, PDF_MAGIC),
+            "doc" to UploadType("application/msword", DOC_MAGIC),
+            "docx" to UploadType("application/vnd.openxmlformats-officedocument.wordprocessingml.document", ZIP_MAGIC),
+            "odt" to UploadType("application/vnd.oasis.opendocument.text", ZIP_MAGIC),
+        )
     }
 
-/**
+    private data class UploadType(val contentType: String, val magic: ByteArray)
+
+    /**
      * Lists contacts following document completion without signing, in configured order. Deleted contacts are omitted. Requires documents:read.
      *
      * Wire operation: `GET /v1/documents/{documentId}/watchers`.

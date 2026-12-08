@@ -32,9 +32,10 @@ internal object AssignmentValidation {
                 request.maxTotalCredits?.let { put("max_total_credits", it) }
                 request.message?.let { put("message", it) }
                 request.expiresAt?.let { put("expires_at", it.trim()) }
+                request.reminder?.let { put("reminder", it) }
                 request.copyReceivers?.let {
                     put(
-                        "copy_receivers",
+                        "copy_receiver_ids",
                         it.map { id -> ApiValidator.requireNonBlank(id, "Copy receiver signer ID") },
                     )
                 }
@@ -62,6 +63,7 @@ internal object AssignmentValidation {
         estimate: Boolean,
     ) {
         ApiValidator.requireCreditCeiling(request.maxTotalCredits)
+        ApiValidator.requireReminderFrequency(request.reminder)
         val method = ApiValidator.requireNonBlank(request.method, "Assignment method")
         if (method !in setOf(AssignmentMethod.VIRTUAL, AssignmentMethod.COLLECT)) {
             throw ValidationException("Assignment method must be virtual or collect")
@@ -100,7 +102,6 @@ internal object AssignmentValidation {
             }
             request.entries.orEmpty().forEach { entry ->
                 ApiValidator.requireNonBlank(entry.pageId, "Assignment page ID")
-                ApiValidator.requireAtLeastOne(entry.fields, "assignment field")
                 entry.fields.forEach { field ->
                     ApiValidator.requireNonBlank(field.signerId, "Assignment field signer ID")
                     ApiValidator.requireNonBlank(field.fieldId, "Assignment field ID")

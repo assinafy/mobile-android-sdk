@@ -2,6 +2,23 @@
 
 All notable changes to the Assinafy Android SDK will be documented in this file.
 
+## [2.13.0] - 2026-12-08
+
+### Added
+
+- Upload DOC, DOCX and ODT documents in addition to PDF, with the service converting office formats to PDF.
+- Configure daily or weekly automatic reminders for assignments and envelopes, and let signers stop reminders.
+- Guard document deletion with `unassigned_only` and expose reminder, delivery-failure and expiration webhook events.
+
+### Changed
+
+- Use ktlint Gradle plugin 15.0.0.
+
+### Fixed
+
+- Allow an individual collect-assignment page to have no fields when every signer owns a field elsewhere.
+- Serialize assignment copy recipients as `copy_receiver_ids`.
+
 ## [2.12.0] - 2026-12-02
 
 ### Added

@@ -1034,6 +1034,27 @@ class SignerDocumentResource internal constructor(
     }
 
     /**
+     * Stops automatic signature reminders for the signer represented by the access code. Calling
+     * this operation more than once has the same effect.
+     *
+     * Wire operation: `PUT /v1/signers/stop-reminders?signer-access-code={code}`.
+     *
+     * Request body: none.
+     *
+     * Response `data` inside `{status,message,data}`:
+     * ```json
+     * []
+     * ```
+     *
+     * @param signerAccessCode Signer code sent only as the `signer-access-code` query parameter.
+     */
+    suspend fun stopReminders(signerAccessCode: String) {
+        callVoid("Failed to stop signer reminders") {
+            http.put(withSignerCode("/signers/stop-reminders", signerAccessCode))
+        }
+    }
+
+    /**
      * Uploads the signer's signature or initials as raw PNG bytes.
      *
      * Wire request: `POST /signature?signer-access-code={code}&type={type}&reuse={boolean}` with

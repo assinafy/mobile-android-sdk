@@ -304,7 +304,7 @@ validation entries. Membership, CPF/CNPJ, plan and existing-state rules are enfo
 
 | Kotlin function | Exact request | Query/body | Return (`data`) |
 |---|---|---|---|
-| `upload(fileData, fileName, metadata, accountId)` | `POST /v1/accounts/{accountId}/documents` | Multipart `file` (`application/pdf`). Only when `metadata` is non-null, opt in to live compatibility `name` and JSON-string `metadata` parts | `DocumentUploadResponse` |
+| `upload(fileData, fileName, metadata, accountId)` | `POST /v1/accounts/{accountId}/documents` | Multipart PDF, DOC, DOCX, or ODT `file`, ≤25 MB. Office files are converted to PDF. Optional compatibility metadata is PDF-only | `DocumentUploadResponse` |
 | `list(ListParams, accountId)` | `GET /v1/accounts/{accountId}/documents` | Optional `status`, `method`, `search`, comma-separated tag IDs in `tags`, `sort`, `page`, `per-page` | `PaginatedResult<DocumentListItem>`; alias of full `DocumentDetails` |
 | `search(query, status, page, perPage, accountId)` | `GET /v1/accounts/{accountId}/documents/search` | Optional `search`, `status`, `page`, `per-page` | `PaginatedResult<DocumentListItem>`; alias of full `DocumentDetails` |
 | `search(ListParams, accountId)` | Same search route | `search`, `status`, `sort`, `page`, `per-page` | `PaginatedResult<DocumentListItem>` |
@@ -318,6 +318,7 @@ validation entries. Membership, CPF/CNPJ, plan and existing-state rules are enfo
 | `activities(documentId, ListParams)` | Same activity route | `page`, `per-page`, `sort=id` or `-id` | `PaginatedResult<DocumentActivity>` |
 | `cancel(documentId)` | `PUT /v1/documents/{documentId}/cancel` | none; only while awaiting signatures or identity review | `DocumentDetails` with status `rejected_by_user` |
 | `delete(documentId)` | `DELETE /v1/documents/{documentId}` | none; allowed only when the status catalog reports `deletable=true` | `Unit` |
+| `delete(documentId, unassignedOnly)` | `DELETE /v1/documents/{documentId}?unassigned_only=...` | none; `true` refuses deletion after assignment | `Unit` |
 | `rename(documentId, name)` | `PATCH /v1/documents/{documentId}` | `{"name":string}`; maximum 255 characters; only before assignment in `uploaded`/`metadata_ready` | `DocumentDetails` |
 | `createFromTemplate(templateId, signers, options, accountId)` | `POST /v1/accounts/{accountId}/templates/{templateId}/documents` | `CreateDocumentFromTemplateRequest`; function `signers` replaces `options.signers` | `DocumentDetails` |
 | `estimateCostFromTemplate(templateId, signers, accountId)` | `POST /v1/accounts/{accountId}/templates/{templateId}/documents/estimate-cost` | `{"signers":[{"role_id":string,"verification_method":string?,"notification_methods":[string]?}]}` | `CostEstimate` |
@@ -444,6 +445,7 @@ in a JSON body.
 | `verifyEmail(accessCode, VerifySignerEmailRequest)` | `POST /v1/verify?signer-access-code=...` | `{"verification-code":string}` | `Unit` |
 | `confirmData(documentId, accessCode, ConfirmSignerDataRequest)` | `PUT /v1/documents/{documentId}/signers/confirm-data?signer-access-code=...` | `email`, `whatsapp_phone_number`, `has_accepted_terms`; legacy name/ID extensions remain opt-in | `Signer` |
 | `acceptTerms(accessCode)` | `PUT /v1/signers/accept-terms?signer-access-code=...` | none | `Unit` |
+| `stopReminders(accessCode)` | `PUT /v1/signers/stop-reminders?signer-access-code=...` | none; idempotently disables automatic reminders | `Unit` |
 | `uploadSignature(accessCode, imageData, type, reuse)` | `POST /v1/signature?signer-access-code=...&type=...&reuse=...` | Raw PNG bytes, `Content-Type: image/png` | `Unit` |
 | `downloadSignature(accessCode, type)` | `GET /v1/signature/{type}?signer-access-code=...` | none | Raw PNG `ByteArray` |
 | `list(signerId, accessCode, ListParams)` | `GET /v1/signers/{signerId}/documents?signer-access-code=...` | Query uses only `page`, `per-page` | `PaginatedResult<DocumentDetails>` |
@@ -499,8 +501,9 @@ Create body:
     "step": 1
   }],
   "message": "Please review and sign",
+  "reminder": "weekly",
   "expires_at": "2026-12-31T23:59:59Z",
-  "copy_receivers": ["signer_copy_example"],
+  "copy_receiver_ids": ["signer_copy_example"],
   "entries": [{
     "page_id": "page_example",
     "fields": [{
@@ -541,8 +544,10 @@ must be alone in its step. A virtual assignment may be created while the documen
 `metadata_processing`, or `metadata_ready`; the service promotes it to `pending_signature` after
 metadata processing. A collect assignment requires `metadata_ready` because its fields target
 specific pages.
-Every signer in a collect assignment must own at least one placed field; placement page, signer and
-field identifiers are trimmed before the request is sent.
+Every signer in a collect assignment must own at least one placed field across the assignment; an
+individual page may have an empty `fields` array. Placement page, signer and field identifiers are
+trimmed before the request is sent. Set `request.reminder` to `daily` or `weekly` for automatic email
+reminders; leave it null to disable them.
 
 Step 1 signers are notified when the assignment is created. A later step is notified only after every
 signer in all preceding steps has completed. Each assignment consumes one document from the plan
@@ -726,8 +731,10 @@ Enabling signing on update returns a new `secret` once, just as creation does.
 | `UpdateSignerRequest` | `full_name:String?`, `email:String?`, `whatsapp_phone_number:String?`, `government_id:String?`; deprecated compatibility `cpf:String?` |
 | `ConfirmSignerDataRequest` | `full_name:String?`, `email:String?`, `government_id:String?`; `whatsapp_phone_number:String?`, `has_accepted_terms:Boolean?` confirm contacts and explicit consent |
 | `SignerReference` | `id:String?` (required for creation, omitted for pricing), `verification_method:String?`, `notification_methods:List<String>?` (exactly one: Email or WhatsApp), `step:Int?` |
-| `CreateAssignmentRequest` | `method:String`, `signers:List<SignerReference>`, `message:String?`, `expires_at:String?`, `copy_receivers:List<String>?` (signer IDs), `entries:List<AssignmentEntry>?` |
-| `AssignmentEntry` | `page_id:String`, `fields:List<AssignmentFieldPlacement>` |
+| `CreateAssignmentRequest` | `method:String`, `signers:List<SignerReference>`, `message:String?`, mutable `reminder:String?` (`daily` or `weekly`; reapply after `copy()`), `expires_at:String?`, `copy_receiver_ids:List<String>?` (signer IDs), `entries:List<AssignmentEntry>?` |
+| `CreateEnvelopeRequest` | `name:String`, `signers:List<SignerReference>`, `documents:List<EnvelopeDocumentRequest>`, `message:String?`, mutable `reminder:String?` (`daily` or `weekly`; reapply after `copy()`), `maxTotalCredits:BigDecimal?`, `idempotencyKey:String?` |
+| `EnvelopeDocumentRequest` | `id:String`, `signer_ids:List<String>`, `method:String`, `entries:List<AssignmentEntry>?`, `expires_at:String?`, `copy_receiver_ids:List<String>?` |
+| `AssignmentEntry` | `page_id:String`, `fields:List<AssignmentFieldPlacement>`; individual pages may be empty when every collect signer owns a field elsewhere |
 | `AssignmentFieldPlacement` | `signer_id:String`, `field_id:String`, `display_settings:DisplaySettings?` |
 | `DisplaySettings` | `left:Float`, `top:Float`, `width:Float`, `height:Float`, `fontSize:Float`, `fontFamily:String?`, `backgroundColor:String?` |
 | `TemplateSigner` | `role_id:String`, `id:String?` or `email:String?` for creation, `name:String?`, `whatsapp_phone_number:String?`, `verification_method:String?`, `notification_methods:List<String>?` (exactly one when supplied), `step:Int?` |
@@ -897,14 +904,17 @@ ISO-8601 wire dates and older numeric timestamps.
 - `NotificationSenderType`: `USER` (`User`) and `ACCOUNT` (`Account`), for `notification_sender_type`.
 - `CostBlockingReason`: `PENDING_PAYMENT` (`PendingPayment`), `INSUFFICIENT_DOCUMENTS`
   (`InsufficientDocuments`), `INSUFFICIENT_CREDITS` (`InsufficientCredits`), for `CostEstimate.blockingReason`.
-- `NotificationDeliveryStatus`: `SENT` (`sent`) and `FAILED` (`failed`), for `NotificationHistoryEntry.status`.
+- `NotificationDeliveryStatus`: `SENT` (`sent`), `DELIVERED` (`delivered`), `OPENED` (`opened`) and
+  `FAILED` (`failed`), for `NotificationHistoryEntry.status`.
 - `MfaMethodType.TOTP`: `totp`, for `MfaMethod.type`.
 - `DocumentStatsGranularity`: `MONTHLY` (`monthly`) and `DAILY` (`daily`).
+- `ReminderFrequency`: `DAILY` (`daily`) and `WEEKLY` (`weekly`).
 - `Logger.NONE`: no-op logger used by default.
 - `RegisterWebhookRequest.DEFAULT_EVENTS`: `document_ready`, `document_prepared`,
   `signer_signed_document`, `signer_rejected_document`, `document_processing_failed`.
 - `WebhookEvent`: `document_uploaded`, `document_metadata_ready`, `document_prepared`,
-  `assignment_created`, `signature_requested`, `document_ready`, `signer_created`,
+  `assignment_created`, `signature_requested`, `signature_reminder_sent`,
+  `signature_request_delivery_failed`, `document_ready`, `document_expiring`, `document_expired`, `signer_created`,
   `signer_email_verified`, `signer_whatsapp_verified`, `signer_data_confirmed`,
   `signer_signed_document`, `signer_viewed_document`, `signer_rejected_document`,
   `user_rejected_document`, `document_processing_failed`, `template_created`,
@@ -921,10 +931,11 @@ for explicit null updates. `WebhookEvent.DOCUMENT_CONTRACT_*` supplies all eight
 ## Envelopes, embedding, and delivery
 
 `client.envelopes` lists, estimates, creates, reads, updates, cancels and deletes envelopes; downloads
-ZIPs, pages activities, reminds a signer and adds/removes documents. Upload every PDF and wait for
+ZIPs, pages activities, reminds a signer and adds/removes documents. Upload every supported document and wait for
 `metadata_ready` first. Use 1..20 distinct signers and documents, with every signer assigned to at
 least one document. A certificate signer signs virtual documents alone on each. Envelope signers
-have no sequential steps. `maxTotalCredits` caps spending; `idempotencyKey` is a caller-chosen
+have no sequential steps. Set `reminder` to `daily` or `weekly` for automatic email reminders.
+`maxTotalCredits` caps spending; `idempotencyKey` is a caller-chosen
 `Idempotency-Key` header on creation. Reuse it only for an explicit retry of the same request.
 The SDK never automatically replays a mutation. Creation success does not guarantee delivery;
 read assignment notification history. Deleting a closed envelope preserves its documents.
@@ -1049,8 +1060,9 @@ Request body (`application/json`; optional fields may be omitted):
     }
   ],
   "message": "example",
+  "reminder": "weekly",
   "expires_at": "2026-11-11T12:00:00Z",
-  "copy_receivers": [
+  "copy_receiver_ids": [
     "example"
   ],
   "max_total_credits": 1.5
@@ -2372,8 +2384,9 @@ Response 200 `data` (inside `{status,message,data}`):
 
 ### `documents.upload`
 
-Uploads a PDF (`POST /accounts/{accountId}/documents`, multipart). Validated locally: must be a
-non-empty `.pdf` ≤ 25 MB. The service accepts at most 2,000 PDF pages.
+Uploads a document (`POST /accounts/{accountId}/documents`, multipart). Validated locally: must be a
+non-empty PDF, DOC, DOCX, or ODT file of at most 25 MB. Office documents are converted to PDF by the
+service; the resulting PDF accepts at most 2,000 pages.
 
 Request body: `multipart/form-data` with one `file` part. When [metadata] is supplied the
 request also carries `name` and a JSON-string `metadata` part, a deployed-service extension
@@ -2415,12 +2428,14 @@ Response 200 `data` payload (inside `{status,message,data}`); optional members d
 }
 ```
 
-@param fileData Complete PDF bytes, beginning with the `%PDF-` signature.
-@param fileName Non-blank `.pdf` multipart file name.
-@param metadata Optional legacy metadata serialized as a JSON string part.
+@param fileData Complete PDF, DOC, DOCX, or ODT bytes with the matching file signature.
+@param fileName Multipart file name ending in `.pdf`, `.doc`, `.docx`, or `.odt`.
+@param metadata Optional legacy metadata serialized as a JSON string part. This extension is
+supported only for PDF uploads.
 @param accountId Account override; otherwise the client's default account is used.
 @return Uploaded document identity and initial processing state.
-@throws com.assinafy.sdk.exceptions.ValidationException on a non-PDF, empty, or oversized file.
+@throws com.assinafy.sdk.exceptions.ValidationException on an unsupported, mismatched, empty, or
+oversized file, or when metadata accompanies a non-PDF file.
 
 ### `documents.list`
 
@@ -3288,6 +3303,23 @@ Response `data` inside `{status,message,data}`:
 []
 ```
 @param documentId Stable document identifier.
+
+### `documents.delete(documentId, unassignedOnly)`
+
+Deletes a document only when its assignment state matches the requested guard.
+
+Wire operation: `DELETE /v1/documents/{documentId}?unassigned_only={boolean}`
+
+Request body: none.
+
+Response `data` inside `{status,message,data}`:
+```json
+[]
+```
+
+@param documentId Stable document identifier.
+@param unassignedOnly When true, refuses to delete a document that already has an assignment. When
+false, explicitly permits the server's ordinary deletion rules.
 
 ### `documents.rename`
 
@@ -4416,7 +4448,7 @@ Response `data` inside `{status,message,data}`:
 
 ### `envelopes.create`
 
-Create envelope. Upload every PDF and wait for metadata first. A successful creation does not guarantee invitation delivery. The optional Idempotency-Key header prevents duplicate creation on explicit retries.
+Create envelope. Upload every document and wait for metadata first. A successful creation does not guarantee invitation delivery. The optional Idempotency-Key header prevents duplicate creation on explicit retries.
 
 Wire operation: `POST /v1/accounts/{accountId}/envelopes`.
 
@@ -4427,6 +4459,7 @@ Request body (`application/json`; optional fields may be omitted):
 {
   "name": "Contrato de prestação de serviços",
   "message": "Segue o contrato e seus anexos.",
+  "reminder": "weekly",
   "max_total_credits": 1.5,
   "signers": [
     {
@@ -4529,6 +4562,7 @@ Request body (`application/json`; optional fields may be omitted):
 {
   "name": "Contrato de prestação de serviços",
   "message": "Segue o contrato e seus anexos.",
+  "reminder": "weekly",
   "max_total_credits": 1.5,
   "signers": [
     {
@@ -6054,6 +6088,22 @@ Response 200 body; optional members depend on document state and permissions:
 ```
 
 @param signerAccessCode One-time signer code sent only as `signer-access-code`.
+
+### `signerDocuments.stopReminders`
+
+Stops automatic signature reminders for the signer represented by the access code. Calling this
+operation more than once has the same effect.
+
+Wire operation: `PUT /v1/signers/stop-reminders?signer-access-code={code}`.
+
+Request body: none.
+
+Response `data` inside `{status,message,data}`:
+```json
+[]
+```
+
+@param signerAccessCode Signer code sent only as the `signer-access-code` query parameter.
 
 ### `signerDocuments.uploadSignature`
 
@@ -8467,8 +8517,9 @@ Request body (`application/json`; optional fields may be omitted):
     }
   ],
   "message": "example",
+  "reminder": "weekly",
   "expires_at": "2027-01-02T12:00:00Z",
-  "copy_receivers": [
+  "copy_receiver_ids": [
     "example"
   ],
   "max_total_credits": 1,
@@ -8508,6 +8559,7 @@ Request body (`application/json`; optional fields may be omitted):
 {
   "name": "example",
   "message": "example",
+  "reminder": "weekly",
   "max_total_credits": 0,
   "signers": [
     {

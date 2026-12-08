@@ -20,7 +20,14 @@ data class CreateEnvelopeRequest(
     val message: String? = null,
     val maxTotalCredits: BigDecimal? = null,
     val idempotencyKey: String? = null,
-)
+) {
+    /**
+     * Optional `daily` or `weekly` automatic email reminders. This property remains outside the
+     * primary constructor so applications compiled against an earlier 2.x release keep linking;
+     * data-class `copy` does not carry it, so reapply the value after copying.
+     */
+    var reminder: String? = null
+}
 
 /**
  * One document and the envelope signers required on it.

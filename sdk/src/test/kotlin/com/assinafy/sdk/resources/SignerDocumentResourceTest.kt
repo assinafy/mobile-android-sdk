@@ -329,6 +329,21 @@ class SignerDocumentResourceTest {
     }
 
     @Test
+    fun `stopReminders puts no body and keeps the code in the query`() = runTest {
+        val http = mockWith("[]")
+
+        SignerDocumentResource(http).stopReminders("code+/=")
+
+        assertThat(http.lastCall()).isEqualTo(
+            MockApiHttpClient.Call(
+                "PUT",
+                "/signers/stop-reminders?signer-access-code=code%2B%2F%3D",
+                body = null,
+            ),
+        )
+    }
+
+    @Test
     fun `uploadSignature posts the raw PNG with optional type and reuse queries`() = runTest {
         val delegate = mockWith("{}")
         var sentBytes: ByteArray? = null
@@ -481,6 +496,7 @@ class SignerDocumentResourceTest {
             { resource.verifyEmail(it, VerifySignerEmailRequest("123456")) },
             { resource.confirmData("d1", it, ConfirmSignerDataRequest(fullName = "Signer")) },
             { resource.acceptTerms(it) },
+            { resource.stopReminders(it) },
             { resource.uploadSignature(it, byteArrayOf(1)) },
             { resource.downloadSignature(it) },
             { resource.list("s1", it) },

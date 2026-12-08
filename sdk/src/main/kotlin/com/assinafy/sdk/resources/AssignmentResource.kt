@@ -128,8 +128,9 @@ class AssignmentResource internal constructor(
      *     }
      *   ],
      *   "message": "example",
+     *   "reminder": "weekly",
      *   "expires_at": "2026-11-11T12:00:00Z",
-     *   "copy_receivers": [
+     *   "copy_receiver_ids": [
      *     "example"
      *   ],
      *   "max_total_credits": 1.5
@@ -800,8 +801,9 @@ class AssignmentResource internal constructor(
      *     }
      *   ],
      *   "message": "example",
+     *   "reminder": "weekly",
      *   "expires_at": "2027-01-02T12:00:00Z",
-     *   "copy_receivers": [
+     *   "copy_receiver_ids": [
      *     "example"
      *   ],
      *   "max_total_credits": 1,
@@ -854,6 +856,7 @@ class AssignmentResource internal constructor(
      * {
      *   "name": "example",
      *   "message": "example",
+     *   "reminder": "weekly",
      *   "max_total_credits": 0,
      *   "signers": [
      *     {

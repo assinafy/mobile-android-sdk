@@ -1,6 +1,7 @@
 package com.assinafy.sdk.resources
 
 import com.assinafy.sdk.AssignmentMethod
+import com.assinafy.sdk.ReminderFrequency
 import com.assinafy.sdk.ValidationCode
 import com.assinafy.sdk.exceptions.ValidationException
 import com.assinafy.sdk.helper.MockApiHttpClient
@@ -10,6 +11,7 @@ import com.assinafy.sdk.request.AssignmentFieldPlacement
 import com.assinafy.sdk.request.CreateAssignmentRequest
 import com.assinafy.sdk.request.SignerReference
 import com.google.gson.Gson
+import com.google.gson.JsonParser
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.assertj.core.api.Assertions.assertThat
@@ -60,6 +62,32 @@ class AssignmentResourceTest {
     }
 
     @Test
+    fun `create sends a documented reminder cadence`() = runTest {
+        val mock = MockApiHttpClient(successResponse(assignmentJson))
+        val request = CreateAssignmentRequest(signers = listOf(SignerReference.ofId("s1"))).apply {
+            reminder = ReminderFrequency.WEEKLY
+        }
+
+        AssignmentResource(mock, "acc").create("doc-1", request)
+
+        assertThat(JsonParser.parseString(mock.lastCall().body).asJsonObject["reminder"].asString)
+            .isEqualTo("weekly")
+    }
+
+    @Test
+    fun `create rejects an unsupported reminder before network`() {
+        val mock = MockApiHttpClient()
+        val request = CreateAssignmentRequest(signers = listOf(SignerReference.ofId("s1"))).apply {
+            reminder = "monthly"
+        }
+
+        assertThatThrownBy { runBlocking { AssignmentResource(mock, "acc").create("doc-1", request) } }
+            .isInstanceOf(ValidationException::class.java)
+            .hasMessageContaining("daily or weekly")
+        assertThat(mock.calls).isEmpty()
+    }
+
+    @Test
     fun `create serializes copy receiver signer ids`() = runTest {
         val mock = MockApiHttpClient(defaultResponse = successResponse(assignmentJson))
 
@@ -73,7 +101,7 @@ class AssignmentResourceTest {
 
         @Suppress("UNCHECKED_CAST")
         val body = gson.fromJson(mock.lastCall().body, Map::class.java) as Map<String, Any?>
-        assertThat(body["copy_receivers"] as List<*>).containsExactly("copy-signer-1", "copy-signer-2")
+        assertThat(body["copy_receiver_ids"] as List<*>).containsExactly("copy-signer-1", "copy-signer-2")
     }
 
     @Test
@@ -111,6 +139,24 @@ class AssignmentResourceTest {
         assertThat(entries.first()["page_id"]).isEqualTo("page-1")
         assertThat(fields.first()["signer_id"]).isEqualTo("signer-1")
         assertThat(fields.first()["field_id"]).isEqualTo("field-1")
+    }
+
+    @Test
+    fun `collect creation permits an empty page when every signer has a field elsewhere`() = runTest {
+        val mock = MockApiHttpClient(successResponse(assignmentJson))
+        val request =
+            CreateAssignmentRequest(
+                method = AssignmentMethod.COLLECT,
+                signers = listOf(SignerReference.ofId("signer-1")),
+                entries = listOf(
+                    AssignmentEntry("page-1", emptyList()),
+                    AssignmentEntry("page-2", listOf(AssignmentFieldPlacement("signer-1", "field-1"))),
+                ),
+            )
+
+        AssignmentResource(mock, "acc").create("doc-1", request)
+
+        assertThat(mock.lastCall().body).contains("\"fields\":[]")
     }
 
     @Test

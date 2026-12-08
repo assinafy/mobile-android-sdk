@@ -42,7 +42,8 @@ data class AssignmentFieldPlacement(
  * One page and its field placements for a collect-method assignment.
  *
  * @property pageId Document page identifier from document details.
- * @property fields Non-empty fields placed on this page.
+ * @property fields Fields placed on this page. A page may be empty when other pages contain every
+ * required signer field.
  */
 data class AssignmentEntry(
     @SerializedName("page_id") val pageId: String,
@@ -67,7 +68,14 @@ data class CreateAssignmentRequest(
     @SerializedName("signers") val signers: List<SignerReference>,
     @SerializedName("message") val message: String? = null,
     @SerializedName("expires_at") val expiresAt: String? = null,
-    @SerializedName("copy_receivers") val copyReceivers: List<String>? = null,
+    @SerializedName("copy_receiver_ids") val copyReceivers: List<String>? = null,
     @SerializedName("entries") val entries: List<AssignmentEntry>? = null,
     @SerializedName("max_total_credits") val maxTotalCredits: BigDecimal? = null,
-)
+) {
+    /**
+     * Optional `daily` or `weekly` automatic email reminders. This property remains outside the
+     * primary constructor so applications compiled against an earlier 2.x release keep linking;
+     * data-class `copy` does not carry it, so reapply the value after copying.
+     */
+    var reminder: String? = null
+}

@@ -2,10 +2,10 @@
 
 Integration mappings for the [live API contract](https://api.assinafy.com.br/v1/docs/openapi.json).
 
-The current OpenAPI document defines 147 operations. This index also retains 11 deployed
-authentication, MFA, social-login and API-key routes that the document omits. Of these 158 indexed
-operations, the SDK maps 156 directly: the hosted signing page performs embed-token exchange, and
-distributed clients do not create personal API keys.
+The current OpenAPI document defines 148 operations. This index also retains 12 deployed operations
+that the document omits: 11 authentication, MFA, social-login and API-key routes plus the
+single-template read. Of these 160 indexed operations, the SDK maps 158 directly: the hosted signing
+page performs embed-token exchange, and distributed clients do not create personal API keys.
 
 Account calls use an API key or scoped bearer token. Signer calls use the credential-free transport
 and their access code. Download links carry their own token. Public OAuth uses PKCE without a client
@@ -180,6 +180,7 @@ secret; internal token-exchange grants are outside the Android client.
 | `POST /v1/verify` | `signerDocuments.verifyEmail` | signerAccessCode |
 | `PUT /v1/documents/{documentId}/signers/confirm-data` | `documents.confirmSignerData` | signerAccessCode |
 | `PUT /v1/signers/accept-terms` | `signerDocuments.acceptTerms` | signerAccessCode |
+| `PUT /v1/signers/stop-reminders` | `signerDocuments.stopReminders` | signerAccessCode |
 | `POST /v1/signature` | `signerDocuments.uploadSignature` | signerAccessCode |
 | `GET /v1/signature/{signatureType}` | `signerDocuments.downloadSignature` | signerAccessCode |
 | `GET /v1/signers/{signerId}/documents` | `signerDocuments.list` | apiKeyAuth, bearerAuth, signerAccessCode |
@@ -213,6 +214,7 @@ secret; internal token-exchange grants are outside the Android client.
 | Operation | SDK entry point | API security schemes |
 |---|---|---|
 | `GET /v1/accounts/{accountId}/templates` | `templates.list` | apiKeyAuth, bearerAuth |
+| `GET /v1/accounts/{accountId}/templates/{templateId}` | `templates.get` | apiKeyAuth, bearerAuth |
 
 ## Webhooks
 

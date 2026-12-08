@@ -1,11 +1,15 @@
 package com.assinafy.sdk.resources
 
 import com.assinafy.sdk.AssignmentMethod
+import com.assinafy.sdk.ReminderFrequency
 import com.assinafy.sdk.VerificationMethod
 import com.assinafy.sdk.exceptions.ValidationException
 import com.assinafy.sdk.helper.MockApiHttpClient
 import com.assinafy.sdk.http.HttpRawResponse
+import com.assinafy.sdk.request.AssignmentEntry
+import com.assinafy.sdk.request.AssignmentFieldPlacement
 import com.assinafy.sdk.request.CreateEnvelopeRequest
+import com.assinafy.sdk.request.DisplaySettings
 import com.assinafy.sdk.request.EnvelopeDocumentRequest
 import com.assinafy.sdk.request.ListParams
 import com.assinafy.sdk.request.SignerReference
@@ -36,6 +40,34 @@ class EnvelopeResourceTest {
         assertThat(mock.lastCall().idempotencyKey).isEqualTo("create-once")
         assertThat(result.signingUrls!!.single().url).isNull()
         assertThat(result.signingUrls.single().embedded).isTrue()
+    }
+
+    @Test
+    fun `creation sends reminders and permits an empty collect page`() = runTest {
+        val mock = MockApiHttpClient(response(envelope))
+        val request =
+            CreateEnvelopeRequest(
+                "Example",
+                listOf(SignerReference(id = "signer")),
+                listOf(
+                    EnvelopeDocumentRequest(
+                        "document",
+                        listOf("signer"),
+                        method = AssignmentMethod.COLLECT,
+                        entries = listOf(
+                            AssignmentEntry("page-1", emptyList()),
+                            AssignmentEntry(
+                                "page-2",
+                                listOf(AssignmentFieldPlacement("signer", "field", DisplaySettings(1f, 1f, 1f, 1f, 12f))),
+                            ),
+                        ),
+                    ),
+                ),
+            ).apply { reminder = ReminderFrequency.DAILY }
+
+        EnvelopeResource(mock, "account").create(request)
+
+        assertThat(mock.lastCall().body).contains("\"reminder\":\"daily\"").contains("\"fields\":[]")
     }
 
     @Test

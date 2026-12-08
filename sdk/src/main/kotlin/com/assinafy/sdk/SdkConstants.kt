@@ -14,7 +14,7 @@ object SdkConstants {
     /** Per-request network timeout (connect/read/write). */
     const val DEFAULT_TIMEOUT_MS = 30_000L
 
-    /** Maximum PDF upload size accepted by the SDK, in bytes. */
+    /** Maximum document upload size accepted by the SDK, in bytes. */
     const val MAX_UPLOAD_BYTES = 25 * 1024 * 1024L
 
     /** Maximum length of a document name accepted by `PATCH /documents/{id}` (rename). */
@@ -62,6 +62,18 @@ object AssignmentMethod {
 
     /** In-person field collection on configured document pages. */
     const val COLLECT = "collect"
+}
+
+/** Automatic email reminder frequencies accepted when creating or scheduling signing requests. */
+object ReminderFrequency {
+    /** Remind pending email signers on eligible weekdays. */
+    const val DAILY = "daily"
+
+    /** Remind pending email signers once per eligible week. */
+    const val WEEKLY = "weekly"
+
+    /** Every supported reminder frequency; omitting the value disables automatic reminders. */
+    val ALL = setOf(DAILY, WEEKLY)
 }
 
 /** Stable machine-readable codes exposed through `ValidationException.errors["code"]`. */
@@ -198,6 +210,12 @@ object WebhookEvent {
     /** A signer was notified of a signature request. */
     const val SIGNATURE_REQUESTED = "signature_requested"
 
+    /** An automatic signer reminder was sent. */
+    const val SIGNATURE_REMINDER_SENT = "signature_reminder_sent"
+
+    /** A signature-request notification permanently failed delivery. */
+    const val SIGNATURE_REQUEST_DELIVERY_FAILED = "signature_request_delivery_failed"
+
     /** The final signer completed the document and its status became ready. */
     const val DOCUMENT_READY = "document_ready"
 
@@ -239,6 +257,12 @@ object WebhookEvent {
 
     /** An account user cancelled a document. */
     const val USER_REJECTED_DOCUMENT = "user_rejected_document"
+
+    /** A document is approaching its signing deadline. */
+    const val DOCUMENT_EXPIRING = "document_expiring"
+
+    /** A document passed its signing deadline. */
+    const val DOCUMENT_EXPIRED = "document_expired"
 
     /** Document processing ended in failure. */
     const val DOCUMENT_PROCESSING_FAILED = "document_processing_failed"

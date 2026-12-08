@@ -3,6 +3,7 @@ package com.assinafy.smoke
 import android.app.Application
 import com.assinafy.sdk.AssinafyClient
 import com.assinafy.sdk.AssinafyClientConfig
+import com.assinafy.sdk.ReminderFrequency
 import com.assinafy.sdk.request.CreateAssignmentRequest
 import com.assinafy.sdk.request.ListParams
 import com.assinafy.sdk.request.SignerReference
@@ -12,7 +13,9 @@ class SmokeApplication : Application() {
         super.onCreate()
         val client = AssinafyClient.create(AssinafyClientConfig(baseUrl = "http://127.0.0.1"))
         client.webhookVerifier.extractEvent("{\"event\":\"smoke\"}")
-        CreateAssignmentRequest(signers = listOf(SignerReference.ofId("signer")))
+        CreateAssignmentRequest(signers = listOf(SignerReference.ofId("signer"))).apply {
+            reminder = ReminderFrequency.WEEKLY
+        }
     }
 
     @Suppress("unused")
@@ -35,8 +38,10 @@ class SmokeApplication : Application() {
         client.assignments.sendScheduledNow("scheduled")
         client.documents.listWatchers("document")
         client.documents.setWatchers("document", emptyList())
+        client.documents.delete("document", unassignedOnly = true)
         client.envelopes.estimateResendCost("envelope", "signer")
         client.signerDocuments.uploadSignature("signer-code", byteArrayOf(1), contentType = "image/jpeg")
+        client.signerDocuments.stopReminders("signer-code")
         client.fields.validateAsSigner("field", 0, "signer-code", "account")
         client.fields.validateMultipleAsSigner(
             listOf(
@@ -54,7 +59,7 @@ class SmokeApplication : Application() {
                     com.assinafy.sdk.request
                         .EnvelopeDocumentRequest("document", listOf("signer")),
                 ),
-            ),
+            ).apply { reminder = ReminderFrequency.DAILY },
             System.currentTimeMillis() / 1_000 + 7_200,
         )
         client.embeddedSigning.listOrigins()

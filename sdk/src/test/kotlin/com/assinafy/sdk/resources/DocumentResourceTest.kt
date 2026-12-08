@@ -28,7 +28,7 @@ class DocumentResourceTest {
         assertThatThrownBy {
             runBlocking { DocumentResource(MockApiHttpClient(), "acc").upload(ByteArray(100), "file.txt") }
         }.isInstanceOf(ValidationException::class.java)
-            .hasMessageContaining("PDF")
+            .hasMessageContaining("DOCX")
     }
 
     @Test
@@ -54,7 +54,39 @@ class DocumentResourceTest {
 
         assertThat(mock.lastCall().path).isEqualTo("/accounts/acc/documents")
         assertThat(mock.lastCall().method).isEqualTo("POST_MULTIPART_FILE")
+        assertThat(mock.lastCall().body).contains("application/pdf")
         assertThat(result.id).isEqualTo("doc-1")
+    }
+
+    @Test
+    fun `upload accepts each documented office format with its wire content type`() = runTest {
+        val uploads = listOf(
+            Triple("contract.doc", byteArrayOf(0xD0.toByte(), 0xCF.toByte(), 0x11, 0xE0.toByte(), 0xA1.toByte(), 0xB1.toByte(), 0x1A, 0xE1.toByte()), "application/msword"),
+            Triple("contract.docx", byteArrayOf(0x50, 0x4B, 0x03, 0x04), "application/vnd.openxmlformats-officedocument.wordprocessingml.document"),
+            Triple("contract.odt", byteArrayOf(0x50, 0x4B, 0x03, 0x04), "application/vnd.oasis.opendocument.text"),
+        )
+        uploads.forEach { (name, bytes, contentType) ->
+            val mock = MockApiHttpClient(successResponse(docUploadJson))
+
+            DocumentResource(mock, "acc").upload(bytes, name)
+
+            assertThat(mock.lastCall().body).contains("file:$name:$contentType")
+        }
+    }
+
+    @Test
+    fun `upload rejects extension mismatches and metadata on office files before network`() {
+        val mock = MockApiHttpClient()
+        val resource = DocumentResource(mock, "acc")
+
+        assertThatThrownBy { runBlocking { resource.upload(pdf, "contract.docx") } }
+            .isInstanceOf(ValidationException::class.java)
+            .hasMessageContaining("does not match")
+        assertThatThrownBy {
+            runBlocking { resource.upload(byteArrayOf(0x50, 0x4B, 0x03, 0x04), "contract.docx", mapOf("source" to "app")) }
+        }.isInstanceOf(ValidationException::class.java)
+            .hasMessageContaining("only for PDF")
+        assertThat(mock.calls).isEmpty()
     }
 
     @Test
@@ -92,6 +124,15 @@ class DocumentResourceTest {
 
         assertThat(mock.lastCall().method).isEqualTo("DELETE")
         assertThat(mock.lastCall().path).isEqualTo("/documents/doc-1")
+    }
+
+    @Test
+    fun `delete can require the document to remain unassigned`() = runTest {
+        val mock = MockApiHttpClient(HttpRawResponse(204, null, emptyMap()))
+
+        DocumentResource(mock, "acc").delete(" doc-1 ", unassignedOnly = true)
+
+        assertThat(mock.lastCall()).isEqualTo(MockApiHttpClient.Call("DELETE", "/documents/doc-1?unassigned_only=true"))
     }
 
     @Test

@@ -12,7 +12,7 @@ Cliente Kotlin coroutine-first para a [API Assinafy v1](https://api.assinafy.com
 
 ```kotlin
 // settings.gradle.kts: google(); mavenCentral()
-dependencies { implementation("com.assinafy:assinafy-android-sdk:2.12.0") }
+dependencies { implementation("com.assinafy:assinafy-android-sdk:2.13.0") }
 ```
 
 O AAR declara `INTERNET` e inclui regras R8 de consumidor. Veja [API_REFERENCE.md](docs/API_REFERENCE.md) para toda operação e payload, [API_COVERAGE.md](docs/API_COVERAGE.md) para o mapa de endpoints e [TESTING.md](docs/TESTING.md) para os testes.
@@ -60,9 +60,9 @@ O código expira em 60 segundos. Guarde `state` e o verifier só até a troca. O
 
 Em outros ambientes, leia `protectedResourceMetadata()` e configure `OAuthConfig.authorizationServerUrl` e `resource` com os valores anunciados; eles podem diferir do host da API. Produção usa `https://auth.assinafy.com.br`. Login com MFA lança `MfaRequiredException`; conclua com `authentication.verifyMfa(...)`.
 
-## Fluxo completo: PDF até certificado
+## Fluxo completo: documento até certificado
 
-As operações de conta abaixo rodam no back-end confiável ou com OAuth autorizado.
+As operações de conta abaixo rodam no back-end confiável ou com OAuth autorizado. O upload aceita PDF, DOC, DOCX e ODT até 25 MB; formatos de escritório são convertidos em PDF.
 
 ```kotlin
 val uploaded = backend.documents.upload(pdfBytes, "contrato.pdf")
@@ -78,14 +78,14 @@ val signer = backend.signers.create(
 val request = CreateAssignmentRequest(
     method = AssignmentMethod.VIRTUAL,
     signers = listOf(SignerReference.over(signer.id, NotificationMethod.EMAIL)),
-)
+).apply { reminder = ReminderFrequency.WEEKLY }
 val estimate = backend.assignments.estimateCost(document.id, request)
 require(estimate.hasSufficientResources != false)
 val assignment = backend.assignments.create(document.id, request)
 val invitationUrl = assignment.signingUrls.orEmpty().single().url // Email: resend page; otherwise null
 ```
 
-Para `collect`, use IDs de `document.pages` e `fields.list()` em `entries`; todo signatário precisa possuir ao menos um campo. Para `virtual`, confirme os dados e envie `entries = emptyList()` ao assinar. Não crie um assignment antes de estimar quando o custo ou entitlement puder bloquear a operação.
+Para `collect`, use IDs de `document.pages` e `fields.list()` em `entries`; todo signatário precisa possuir ao menos um campo no conjunto, embora uma página individual possa ter `fields = emptyList()`. Para `virtual`, confirme os dados e envie `entries = emptyList()` ao assinar. Não crie um assignment antes de estimar quando o custo ou entitlement puder bloquear a operação.
 
 | Verificação | Notificação | Requisitos e conclusão |
 |---|---|---|
@@ -96,7 +96,7 @@ Para `collect`, use IDs de `document.pages` e `fields.list()` em `entries`; todo
 
 Envie um, ambos ou nenhum dos métodos; a API infere o par ausente e usa Email quando ambos faltam. Há exatamente uma notificação por signatário. O preço final vem de `estimateCost`.
 
-O link retornado por Email é uma página de reenvio, sem acesso ao documento. Use o `accessCode` do convite entregue ao signatário, sem registrá-lo. O exemplo seguinte é para Email/Whatsapp; biometria e certificado seguem os fluxos abaixo:
+O link retornado por Email é uma página de reenvio, sem acesso ao documento. Use o `accessCode` do convite entregue ao signatário, sem registrá-lo. O signatário pode desativar lembretes idempotentemente com `stopReminders(accessCode)`. O exemplo seguinte é para Email/Whatsapp; biometria e certificado seguem os fluxos abaixo:
 
 ```kotlin
 val self = signerClient.signerDocuments.self(accessCode)
@@ -119,16 +119,16 @@ val pdf = backend.documents.download(document.id, DocumentArtifact.CERTIFICATED)
 val verification = backend.documents.verify(requireNotNull(finalState.verificationCode))
 ```
 
-Antes da conclusão, `documents.cancel(document.id)` cancela a coleta preservando arquivos e histórico. Prefira webhooks a polling para `DOCUMENT_READY`, falhas, assinatura, identidade e contratos.
+Antes da conclusão, `documents.cancel(document.id)` cancela a coleta preservando arquivos e histórico; `documents.delete(id, unassignedOnly = true)` protege a exclusão de uploads ainda não atribuídos. Prefira webhooks a polling para `DOCUMENT_READY`, falhas, assinatura, identidade e contratos.
 
 ## Envelopes e assinatura incorporada
 
 Para enviar vários PDFs juntos, faça upload e aguarde `metadata_ready` em todos, estime e crie:
 
 ```kotlin
-val envelopeRequest = CreateEnvelopeRequest("Example", listOf(SignerReference.ofId(signer.id)), readyDocumentIds.map { EnvelopeDocumentRequest(it, listOf(signer.id)) }, idempotencyKey = requestId)
+val envelopeRequest = CreateEnvelopeRequest("Example", listOf(SignerReference.ofId(signer.id)), readyDocumentIds.map { EnvelopeDocumentRequest(it, listOf(signer.id)) }, idempotencyKey = requestId).apply { reminder = ReminderFrequency.WEEKLY }
 val envelopeCost = backend.envelopes.estimateCost(envelopeRequest)
-val envelope = backend.envelopes.create(envelopeRequest.copy(maxTotalCredits = BigDecimal(requireNotNull(envelopeCost.totalCredits).toString())))
+val envelope = backend.envelopes.create(envelopeRequest.copy(maxTotalCredits = BigDecimal(requireNotNull(envelopeCost.totalCredits).toString())).apply { reminder = envelopeRequest.reminder })
 backend.envelopes.activities(envelope.id, ListParams(page = 1, perPage = 20))
 ```
 
@@ -140,7 +140,7 @@ Para incorporar, registre uma origem HTTPS com `embeddedSigning.addOrigin` no ba
 
 ## Envios agendados e entrega
 
-Nos hosts com agendamento, use `assignments.schedule(document.id, request, sendAt)` com segundos Unix de uma hora a 90 dias no futuro, ou `scheduleEnvelope(envelopeRequest.copy(idempotencyKey = null), sendAt)`. Nada é enviado ou cobrado antes da execução. Acompanhe `listScheduledSends`; `nextAttemptAt` indica um envio pendente adiado pelo limite diário. Cancele com `cancelScheduledSend` ou execute com `sendScheduledNow`; uma tentativa imediata recusada continua pendente. A expiração deve ocorrer pelo menos duas horas após o envio.
+Nos hosts com agendamento, use `assignments.schedule(document.id, request, sendAt)` com segundos Unix de uma hora a 90 dias no futuro, ou `scheduleEnvelope(envelopeRequest.copy(idempotencyKey = null).apply { reminder = envelopeRequest.reminder }, sendAt)`. Nada é enviado ou cobrado antes da execução. Acompanhe `listScheduledSends`; `nextAttemptAt` indica um envio pendente adiado pelo limite diário. Cancele com `cancelScheduledSend` ou execute com `sendScheduledNow`; uma tentativa imediata recusada continua pendente. A expiração deve ocorrer pelo menos duas horas após o envio.
 
 Defina `SignerReference.signAs = SignerCapacity.WITNESS` antes de criar/agendar a assinatura; consulte `getSignerCapacities`. Use `documents.setWatchers(document.id, contactIds)` para avisos de conclusão sem acesso ou arquivos, e `assignments.getNotificationHistory(document.id)` para horários de entrega/abertura. Consulte `envelopes.estimateResendCost` antes de reenviar um lembrete. Veja [payloads e disponibilidade por host](docs/API_REFERENCE.md).
 

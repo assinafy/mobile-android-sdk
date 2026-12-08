@@ -2,6 +2,7 @@ package com.assinafy.sdk.util
 
 import com.assinafy.sdk.AssignmentMethod
 import com.assinafy.sdk.NotificationMethod
+import com.assinafy.sdk.ReminderFrequency
 import com.assinafy.sdk.ValidationCode
 import com.assinafy.sdk.VerificationMethod
 import com.assinafy.sdk.exceptions.ValidationException
@@ -113,6 +114,12 @@ internal object ApiValidator {
     }
     fun requireCreditCeiling(value: java.math.BigDecimal?) {
         if (value != null && value.signum() < 0) throw ValidationException("Credit ceiling must not be negative")
+    }
+
+    fun requireReminderFrequency(value: String?) {
+        if (value != null && value !in ReminderFrequency.ALL) {
+            throw ValidationException("Reminder frequency must be daily or weekly")
+        }
     }
 
     fun requireIdempotencyKey(value: String?) {

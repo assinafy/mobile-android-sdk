@@ -30,6 +30,7 @@ internal object EnvelopeValidation {
         val name = envelopeName(request.name)
         ApiValidator.requireCreditCeiling(request.maxTotalCredits)
         ApiValidator.requireIdempotencyKey(request.idempotencyKey)
+        ApiValidator.requireReminderFrequency(request.reminder)
         if (request.signers.size !in 1..20 ||
             request.documents.size !in 1..20
         ) {
@@ -60,6 +61,7 @@ internal object EnvelopeValidation {
         return mapOf(
             "name" to name,
             "message" to request.message,
+            "reminder" to request.reminder,
             "signers" to signers,
             "documents" to request.documents.map { documentBody(it, signers) },
             "max_total_credits" to request.maxTotalCredits,

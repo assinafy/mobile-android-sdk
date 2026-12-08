@@ -112,7 +112,8 @@ also report a skip when the account has no suitable document, signer, or templat
 
 Write tests require the additional `ASSINAFY_LIVE_WRITES` opt-in. They exercise reversible
 preference, field, signer (with `government_id`), document, assignment, notification, tag, and
-compatible-template flows, and a signed webhook endpoint lifecycle: create an inactive endpoint
+compatible-template flows. With a disposable `ASSINAFY_SIGNER_ACCESS_CODE`, they also stop signer
+reminders twice to confirm the operation is idempotent. The signed webhook endpoint lifecycle creates an inactive endpoint
 with signing enabled, read and rotate its secret, disable signing, and delete it.
 Additional write checks use an isolated disposable workspace for branding and signed endpoint
 creation, rotation, re-enabling signing and deletion. Separate checks exercise exact-URL filtering/deletion, one-time secrets, tag

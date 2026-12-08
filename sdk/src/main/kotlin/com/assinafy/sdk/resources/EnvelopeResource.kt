@@ -93,7 +93,7 @@ class EnvelopeResource internal constructor(
     }
 
     /**
-     * Create envelope. Upload every PDF and wait for metadata first. A successful creation does not guarantee invitation delivery. The optional Idempotency-Key header prevents duplicate creation on explicit retries.
+     * Create envelope. Upload every document and wait for metadata first. A successful creation does not guarantee invitation delivery. The optional Idempotency-Key header prevents duplicate creation on explicit retries.
      *
      * Wire operation: `POST /v1/accounts/{accountId}/envelopes`.
      *
@@ -104,6 +104,7 @@ class EnvelopeResource internal constructor(
      * {
      *   "name": "Contrato de prestação de serviços",
      *   "message": "Segue o contrato e seus anexos.",
+     *   "reminder": "weekly",
      *   "max_total_credits": 1.5,
      *   "signers": [
      *     {
@@ -211,6 +212,7 @@ class EnvelopeResource internal constructor(
      * {
      *   "name": "Contrato de prestação de serviços",
      *   "message": "Segue o contrato e seus anexos.",
+     *   "reminder": "weekly",
      *   "max_total_credits": 1.5,
      *   "signers": [
      *     {

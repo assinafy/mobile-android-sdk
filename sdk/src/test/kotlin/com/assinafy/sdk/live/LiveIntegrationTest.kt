@@ -409,6 +409,19 @@ class LiveIntegrationTest {
     }
 
     @Test
+    fun `signer can stop automatic reminders idempotently`() = runBlocking<Unit> {
+        requireWrites()
+        assumeTrue(
+            signerAccessCode.isNotBlank(),
+            "Set ASSINAFY_SIGNER_ACCESS_CODE for a disposable signer-link fixture",
+        )
+        val sdk = client()
+
+        sdk.signerDocuments.stopReminders(signerAccessCode)
+        sdk.signerDocuments.stopReminders(signerAccessCode)
+    }
+
+    @Test
     fun `signer-link document artifact is downloadable when present`() = runBlocking<Unit> {
         assumeTrue(
             signerAccessCode.isNotBlank(),
