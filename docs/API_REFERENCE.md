@@ -22,6 +22,11 @@ val client = AssinafyClient.create(
 )
 ```
 
+`AssinafyClient.create(config, acceptLanguage = MessageLanguage.ENGLISH)` requests localized API
+messages on authenticated and public requests. The alternative is `MessageLanguage.PORTUGUESE`.
+Omit the header to use saved language preferences or Brazilian Portuguese. Only `setLanguage`
+changes the signer's page and email preference. WhatsApp messages remain in Brazilian Portuguese.
+
 Use exactly one account credential:
 
 - `apiKey` sends `X-Api-Key: ...`.
@@ -109,6 +114,7 @@ user information, a query, or a fragment is rejected. All clients require HTTPS 
 | `users` | Authenticated profile, cross-account statistics, notification preferences |
 | `tags` | Account tag CRUD |
 | `templates` | Template reads |
+| `teams` | Membership, visibility, credential reach and filing |
 | `webhooks` | Subscription and dispatch management |
 | `webhookVerifier` | Optional backend HMAC verification and payload parsing |
 
@@ -196,7 +202,7 @@ RFC 6749, OpenID Connect, and RFC 9728 objects, and failures raise `OAuthExcepti
 | `refresh(refreshToken)` | `POST /v1/oauth/token`, form-encoded and sent once, with `grant_type=refresh_token`, `refresh_token`, `client_id`. Returns a new `OAuthTokens`, including a **new** refresh token that retires the old one. A 2xx whose `refresh_token` is missing, blank, or the one sent raises `OAuthException` `invalid_response`. |
 | `revoke(token, tokenTypeHint)` | `POST /v1/oauth/revoke`, form-encoded, with `token`, `client_id` and optional `token_type_hint` of `access_token` or `refresh_token`. Answers `200` for every token outcome; only failed client authentication answers `401`. |
 | `userInfo()` | `GET /v1/oauth/userinfo` using the client's bearer token. Requires the `openid` scope. Returns `UserInfo`. |
-| `protectedResourceMetadata()` | `GET {apiOrigin}/.well-known/oauth-protected-resource`. The origin is derived from the client's base URL, so the document is read from the host root rather than the `/v1` prefix. Returns `ProtectedResourceMetadata`. Needs no `OAuthConfig`. |
+| `protectedResourceMetadata()` | `GET /.well-known/oauth-protected-resource`. The origin is derived from the client's base URL, so the document is read from the host root rather than the `/v1` prefix. Returns `ProtectedResourceMetadata`. Needs no `OAuthConfig`. |
 | `authorizationServerMetadata(issuer)` | `GET {issuer}/.well-known/oauth-authorization-server`, served by the authorization server rather than this API. Returns `AuthorizationServerMetadata`. Needs no `OAuthConfig`. |
 
 Successful token response (`exchangeCode` and `refresh`):
@@ -248,6 +254,9 @@ answers `403` with `WWW-Authenticate: Bearer error="insufficient_scope", scope="
 `ApiException.challenge`, which is a prompt to reconnect with that scope rather than to retry.
 
 ## WorkspaceResource
+
+Owners use [getIdentity](#workspacesgetidentity) and [updateIdentity](#workspacesupdateidentity)
+for billing details. These operations reject third-party OAuth credentials.
 
 An Assinafy workspace is an API account. `notification_sender_type` accepts `"User"` or
 `"Account"`. Compatibility color values, when used, are exactly six hexadecimal characters without
@@ -339,8 +348,8 @@ validation entries. Membership, CPF/CNPJ, plan and existing-state rules are enfo
 Template methods require only their documented POST permission. The API checks actual Signer-role
 fields and steps, while Editor fields are rendered before signing and CopyReceiver roles do not sign.
 
-Uploads must be non-empty PDF content, have a `.pdf` name, begin with `%PDF-`, and be no larger than
-25 MiB; the service accepts at most 2,000 pages. Artifact names are `original`, `certificated`,
+Uploads accept PDF, DOC, DOCX and ODT up to 25 MiB. The file signature must match the extension.
+Office documents are converted to PDF. The service accepts at most 2,000 pages. Artifact names are `original`, `certificated`,
 `certificate-page`, `pades`, and `bundle`. The `pades` artifact exists only when the document has
 digital-certificate signers and contains their ICP-Brasil signatures plus the platform certification
 box. `bundle` is a ZIP containing the original,
@@ -355,9 +364,13 @@ the terminal `failed`, `rejected_by_signer`, `rejected_by_user`, and `expired` s
 pending signature. Only the `email` channel exists; the deprecated `sendToken` rejects any other
 channel before sending.
 
-The current OpenAPI multipart schema declares only `file`, which is exactly what the default
-`metadata=null` call sends. Supplying metadata explicitly opts into the deployed API's legacy `name`
-and `metadata` parts retained by earlier SDK releases.
+`upload(fileData, fileName, teamId, accountId)` sends `file` and `team_id` together. The standard
+upload sends `file` alone. PDF metadata adds the legacy `name` and `metadata` parts.
+`createFromTemplate(templateId, options, teamId, accountId)` takes signers from the request and
+includes the team in the same JSON body. Both team overloads restrict access from creation.
+Unfiled documents are visible across the workspace. An envelope shares its documents’ team.
+The returned `teamId`, saved `language`, and subscription `type` and `features` are response
+properties outside the primary constructors. Kotlin data-class `copy()` does not retain them.
 
 Rename responses use the server-normalized name: diacritics and unsupported characters can be
 removed or replaced.
@@ -394,13 +407,13 @@ per-page and sort (`id` or `-id`); the original activity method returns the firs
 
 ## SignerResource
 
-Account CRUD is the preferred use of this resource. The last five methods are compatibility aliases
+Account CRUD is the preferred use of this resource. The signer-facing methods are compatibility aliases
 for signer-flow endpoints; new code should use `signerDocuments`, whose return types match the
 current OpenAPI more precisely.
 
 | Kotlin function | Exact request | Query/body | Return (`data`) |
 |---|---|---|---|
-| `create(CreateSignerRequest, accountId)` | `POST /v1/accounts/{accountId}/signers` | `{"full_name":string,"email":string?,"whatsapp_phone_number":string?}` | `Signer`; exact existing email is reused |
+| `create(CreateSignerRequest, accountId)` | `POST /v1/accounts/{accountId}/signers` | `{"full_name":string,"email":string?,"whatsapp_phone_number":string?,"government_id":string?}` | `Signer`; exact existing email is reused |
 | `get(signerId, accountId)` | `GET /v1/accounts/{accountId}/signers/{signerId}` | none | `Signer` |
 | `list(ListParams, accountId)` | `GET /v1/accounts/{accountId}/signers` | Optional `search`, `page`, `per-page`; other common-list fields are not sent | `PaginatedResult<Signer>` |
 | `update(signerId, UpdateSignerRequest, accountId)` | `PUT /v1/accounts/{accountId}/signers/{signerId}` | Subset `full_name`, `email`, `whatsapp_phone_number`, `government_id` | `Signer` |
@@ -475,6 +488,11 @@ paths, authentication, requests, or responses; the SDK therefore does not expose
 
 ## AssignmentResource
 
+Automatic reminders require a plan with the feature. Set `reminder` to `daily` or `weekly` on
+creation, or leave it null for none. The service sends up to five email reminders per signer on
+weekdays during São Paulo business hours. An envelope uses one reminder across its documents.
+A signer can stop them through the invitation link or `signerDocuments.stopReminders`.
+
 | Kotlin function | Exact request | Query/body | Return (`data`) |
 |---|---|---|---|
 | `list(ListParams, accountId)` | `GET /v1/assignments` | Optional `page`, `per-page`, `sort`; sends the explicit or configured `accountId` when present (required for API keys, inferred for OAuth) | `PaginatedResult<Assignment>` |
@@ -519,7 +537,8 @@ Create body:
 ```
 
 Verification and notification are coupled. Send one, both, or neither; the API infers the missing
-side, and omitting both defaults to Email. Exactly one notification method is allowed per signer:
+side. An empty notification list also requests inference. With neither setting, the default is Email.
+Each signer uses one notification method.
 
 | `verification_method` | Allowed `notification_methods` |
 |---|---|
@@ -651,7 +670,7 @@ or `failed` / `document_processing_failed` without a charge.
 | `deleteEndpointByUrl(url, accountId)` | `DELETE /v1/accounts/{accountId}/webhooks/endpoints` | Required exact `url` query | `Unit`; 404 if absent |
 | `deleteEndpoint(endpointId, accountId)` | `DELETE /v1/accounts/{accountId}/webhooks/endpoints/{endpointId}` | none | `Unit` |
 | `getEndpointSecret(endpointId, accountId)` | `GET /v1/accounts/{accountId}/webhooks/endpoints/{endpointId}/secret` (API key only) | none | `WebhookEndpointSecret`; 400 when signing is disabled |
-| `rotateEndpointSecret(endpointId, accountId)` | `POST /v1/accounts/{accountId}/webhooks/endpoints/{endpointId}/secret/rotate` (API key or OAuth `webhooks:write`) | none | `WebhookEndpointSecret`; the old secret stops working at once |
+| `rotateEndpointSecret(endpointId, accountId)` | `POST /v1/accounts/{accountId}/webhooks/endpoints/{endpointId}/secret/rotate` (API key or OAuth `webhooks:write`) | none | `WebhookEndpointSecret`; the old secret stops working at once unless `keepPrevious=true` |
 
 An account has 1 endpoint, or up to 3 on paid plans, and every active endpoint subscribed to an event
 receives it independently. `register`, `get` and `inactivate` act on the account's oldest endpoint;
@@ -790,8 +809,8 @@ changing standard requests.
 | `DocumentArtifacts` | `original:String?`, `thumbnail:String?`, `certificated:String?`, `certificate-page→certificatePage:String?`, `bundle:String?`, `pades:String?` |
 | `DocumentPage` | `id:String`, `number:Int?`, `height:Int?`, `width:Int?`, `download_url→downloadUrl:String?` |
 | `DocumentListItem` / `DocumentUploadResponse` | 2.0 Kotlin aliases of `DocumentDetails`; recompile 1.x consumers because the distinct JVM classes were removed, and handle nullable projection fields |
-| `DocumentDetails` | `resource:String?`, `id:String`, `account_id→accountId:String?`, `template_id→templateId:String?`, `name:String`, `status:String`, `assignment:Assignment?`, deployed response `download_url→downloadUrl:String?` and `download_final_url→downloadFinalUrl:String?`, `signing_url→signingUrl:String?`, `artifacts:DocumentArtifacts?`, `tags:List<Tag>?`, `pages:List<DocumentPage>?`, `created_at→createdAt:String?`, `updated_at→updatedAt:String?`, `is_closed→isClosed:Boolean?`, `decline_reason→declineReason:String?`, `declined_by→declinedBy:Signer?`, deployed response `activities:List<DocumentActivity>?` |
-| `PublicDocumentInfo` | `id:String`, `name:String`, `resource:String?`, `account_id→accountId:String?`, `template_id→templateId:String?`, `status:String?`, `artifacts:DocumentArtifacts?`, `is_closed→isClosed:Boolean?`, `signing_url→signingUrl:String?`, `decline_reason→declineReason:String?`, `declined_by→declinedBy:Signer?`, `tags:List<Tag>?`, `assignment:Assignment?`, `pages:List<DocumentPage>?`, `created_at→createdAt:String?`, `updated_at→updatedAt:String?`; deployed responses `page_count→pageCount:Number?`, `created_by→createdBy:String?` |
+| `DocumentDetails` | `resource:String?`, `id:String`, `account_id→accountId:String?`, `team_id→teamId:String?`, `template_id→templateId:String?`, `name:String`, `status:String`, `assignment:Assignment?`, deployed response `download_url→downloadUrl:String?` and `download_final_url→downloadFinalUrl:String?`, `signing_url→signingUrl:String?`, `artifacts:DocumentArtifacts?`, `tags:List<Tag>?`, `pages:List<DocumentPage>?`, `created_at→createdAt:String?`, `updated_at→updatedAt:String?`, `is_closed→isClosed:Boolean?`, `decline_reason→declineReason:String?`, `declined_by→declinedBy:Signer?`, deployed response `activities:List<DocumentActivity>?` |
+| `PublicDocumentInfo` | `id:String`, `name:String`, `resource:String?`, `account_id→accountId:String?`, `team_id→teamId:String?`, `template_id→templateId:String?`, `status:String?`, `artifacts:DocumentArtifacts?`, `is_closed→isClosed:Boolean?`, `signing_url→signingUrl:String?`, `decline_reason→declineReason:String?`, `declined_by→declinedBy:Signer?`, `tags:List<Tag>?`, `assignment:Assignment?`, `pages:List<DocumentPage>?`, `created_at→createdAt:String?`, `updated_at→updatedAt:String?`; deployed responses `page_count→pageCount:Number?`, `created_by→createdBy:String?` |
 | `DocumentActivity` | `id:Long`, `event:String`, `message:String?`, deployed-widened `payload:Any?` (the frozen schema declares an object), `origin:Map<String,Any>?`, `created_at→createdAt:String?` |
 | `DocumentVerification` | `hash:String`, `id:String?`, `status:String?`, `page_count→pageCount:String?`, `signer_count→signerCount:String?`, `completed_count→completedCount:Int?`, `completed_at→completedAt:String?`, `verified_at→verifiedAt:String`, `is_valid→isValid:Boolean`, `message:String`, `agreement_code→agreementCode:String?` |
 | `DocumentStatusInfo` | `code:String`, `deletable:Boolean?` |
@@ -799,7 +818,7 @@ changing standard requests.
 | `Assignment` | `resource:String?`, `id:String`, `sender_email→senderEmail:String?`, `method:String?`, `expires_at→expiresAt:String?`, compatibility `expiration:String?`, `message:String?`, `signers:List<Signer>`, `copy_receivers→copyReceivers:List<Signer>?`, `items:List<AssignmentItem>?`, `summary:AssignmentSummary?`, `signing_urls→signingUrls:List<SigningUrl>?` |
 | `AssignmentSummary` | `signer_count→signerCount:Int`, `completed_count→completedCount:Int`, `signers:List<Signer>` |
 | `SigningUrl` | `signer_id→signerId:String`, `url:String?`, `embedded:Boolean?` |
-| `Signer` | `id:String`, `full_name→fullName:String?`, `email:String?`, `whatsapp_phone_number→whatsappPhoneNumber:String?`, legacy `cpf:String?`, deployed response `government_id→governmentId:String?`, `has_accepted_terms→hasAcceptedTerms:Boolean?`, legacy `metadata:Map<String,Any>?`; assignment expansions `completed:Boolean?`, `verification_method→verificationMethod:String?`, `notification_methods→notificationMethods:List<String>?`, `step:Int?`, `notified:Boolean?`, `notification_history→notificationHistory:List<NotificationHistoryEntry>?`; signer-self expansions `has_signature→hasSignature:Boolean?`, `has_initial→hasInitial:Boolean?`, `is_signature_reusable→isSignatureReusable:Boolean?`; `resource:String?`, `identity_verification_status→identityVerificationStatus:String?` |
+| `Signer` | `id:String`, `language:String?`, `full_name→fullName:String?`, `email:String?`, `whatsapp_phone_number→whatsappPhoneNumber:String?`, legacy `cpf:String?`, deployed response `government_id→governmentId:String?`, `has_accepted_terms→hasAcceptedTerms:Boolean?`, legacy `metadata:Map<String,Any>?`; assignment expansions `completed:Boolean?`, `verification_method→verificationMethod:String?`, `notification_methods→notificationMethods:List<String>?`, `step:Int?`, `notified:Boolean?`, `notification_history→notificationHistory:List<NotificationHistoryEntry>?`; signer-self expansions `has_signature→hasSignature:Boolean?`, `has_initial→hasInitial:Boolean?`, `is_signature_reusable→isSignatureReusable:Boolean?`; `resource:String?`, `identity_verification_status→identityVerificationStatus:String?` |
 | `SignerSelf` | `resource:String?`, `id:String`, `full_name→fullName:String?`, `email:String?`, `whatsapp_phone_number→whatsappPhoneNumber:String?`, `government_id→governmentId:String?`, `has_accepted_terms→hasAcceptedTerms:Boolean?`, `has_signature→hasSignature:Boolean?`, `has_initial→hasInitial:Boolean?`, `is_signature_reusable→isSignatureReusable:Boolean?`, `verification_method→verificationMethod:String?` |
 | `NotificationHistoryEntry` | `event:String?`, `status:String?`, `error_code→errorCode:String?`, `error_message→errorMessage:String?`, `sent_at→sentAt:String?`, `failed_at→failedAt:String?` |
 | `ResendEmailResponse` | `is_sent→isSent:Boolean?`, `document_id→documentId:String?`, `signer_id→signerId:String?` |
@@ -889,7 +908,7 @@ ISO-8601 wire dates and older numeric timestamps.
 - `NotificationMethod`: `Email`, `Whatsapp`, plus `ALL`. Exactly one per signer, paired with the
   verification method.
 - `OAuthScope`: `documents:read`, `documents:write`, `templates:read`, `templates:write`,
-  `account:read`, `webhooks:write`, `openid`, `profile`, `email`, `offline_access`.
+  `account:read`, `webhooks:write`, `teams:read`, `teams:write`, `openid`, `profile`, `email`, `offline_access`.
 - `OAuthConfig.DEFAULT_AUTHORIZATION_SERVER`: `https://auth.assinafy.com.br`.
 - `OAuthChallenge.INSUFFICIENT_SCOPE`: `insufficient_scope`.
 - `IdentityVerificationStatus`: `Pending`, `InReview`, `Approved`, `Declined`, `Expired`, `Abandoned`.
@@ -1026,7 +1045,7 @@ Wire operation: `POST /v1/documents/{documentId}/assignments`
 Request body (`application/json`; optional fields may be omitted):
 ```json
 {
-  "method": "virtual",
+  "method": "collect",
   "signers": [
     {
       "id": "id-placeholder",
@@ -1044,7 +1063,7 @@ Request body (`application/json`; optional fields may be omitted):
       "page_id": "example",
       "fields": [
         {
-          "signer_id": "example",
+          "signer_id": "id-placeholder",
           "field_id": "example",
           "display_settings": {
             "left": 69,
@@ -1061,9 +1080,9 @@ Request body (`application/json`; optional fields may be omitted):
   ],
   "message": "example",
   "reminder": "weekly",
-  "expires_at": "2026-11-11T12:00:00Z",
+  "expires_at": "2027-01-02T12:00:00Z",
   "copy_receiver_ids": [
-    "example"
+    "copy-1"
   ],
   "max_total_credits": 1.5
 }
@@ -1083,6 +1102,7 @@ Response `data` inside `{status,message,data}`:
   "signers": [
     {
       "resource": "signer",
+      "language": null,
       "id": "id-placeholder",
       "full_name": "Example Person",
       "email": "person@example.com",
@@ -1091,7 +1111,7 @@ Response `data` inside `{status,message,data}`:
       "has_accepted_terms": false,
       "verification_method": "Email",
       "notification_methods": [
-        "example"
+        "Email"
       ],
       "step": 1,
       "notified": true,
@@ -1543,7 +1563,7 @@ Response 200 `data` payload (inside `{status,message,data}`); optional members d
 ```json
 {
   "access_token": "<redacted-value>",
-  "user": {"id": "id-placeholder", "name": "Example", "email": "person@example.com", "telephone": null, "government_id": null, "is_email_verified": true, "has_accepted_terms": true, "created_at": "2026-01-01T00:00:00Z", "to_be_deleted_at": null},
+  "user": {"id": "id-placeholder", "name": "Example", "email": "person@example.com", "telephone": null, "government_id": null, "language": null, "is_email_verified": true, "has_accepted_terms": true, "created_at": "2026-01-01T00:00:00Z", "to_be_deleted_at": null},
   "accounts": [{"id": "id-placeholder", "name": "Example", "roles": ["owner"], "is_delete_allowed": true, "created_at": "2026-01-01T00:00:00Z"}]
 }
 ```
@@ -1666,7 +1686,7 @@ Response 200 `data` payload (inside `{status,message,data}`); optional members d
 ```json
 {
   "access_token": "<redacted-value>",
-  "user": {"id": "id-placeholder", "name": "Example", "email": "person@example.com", "telephone": null, "government_id": null, "is_email_verified": true, "has_accepted_terms": true, "created_at": "2026-01-01T00:00:00Z", "to_be_deleted_at": null},
+  "user": {"id": "id-placeholder", "name": "Example", "email": "person@example.com", "telephone": null, "government_id": null, "language": null, "is_email_verified": true, "has_accepted_terms": true, "created_at": "2026-01-01T00:00:00Z", "to_be_deleted_at": null},
   "accounts": [{"id": "id-placeholder", "name": "Example", "roles": ["owner"], "is_delete_allowed": true, "created_at": "2026-01-01T00:00:00Z"}]
 }
 ```
@@ -1758,7 +1778,7 @@ Response 200 `data` payload (inside `{status,message,data}`):
 ```json
 {
   "access_token": "<redacted-value>",
-  "user": {"id": "id-placeholder", "name": "Example", "email": "person@example.com", "telephone": null, "government_id": null, "is_email_verified": true, "has_accepted_terms": true, "created_at": "2026-01-01T00:00:00Z", "to_be_deleted_at": null},
+  "user": {"id": "id-placeholder", "name": "Example", "email": "person@example.com", "telephone": null, "government_id": null, "language": null, "is_email_verified": true, "has_accepted_terms": true, "created_at": "2026-01-01T00:00:00Z", "to_be_deleted_at": null},
   "accounts": [{"id": "id-placeholder", "name": "Example", "roles": ["owner"], "is_delete_allowed": true, "created_at": "2026-01-01T00:00:00Z"}]
 }
 ```
@@ -2388,19 +2408,15 @@ Uploads a document (`POST /accounts/{accountId}/documents`, multipart). Validate
 non-empty PDF, DOC, DOCX, or ODT file of at most 25 MB. Office documents are converted to PDF by the
 service; the resulting PDF accepts at most 2,000 pages.
 
-Request body: `multipart/form-data` with one `file` part. When [metadata] is supplied the
-request also carries `name` and a JSON-string `metadata` part, a deployed-service extension
-beyond the OpenAPI `file`-only body. Response `data` is the document payload documented on this class, in
-`uploaded` or `metadata_processing` status with `assignment` and `pages` not yet populated.
-
-The current OpenAPI request contains only the `file` part. Supplying [metadata] opts into the
-legacy extension that also sends `name` and `metadata` form fields.
+The default multipart body contains only `file`. The team overload also sends `team_id`.
+The PDF metadata overload adds legacy `name` and `metadata` parts.
 
 Wire operation: `POST /v1/accounts/{accountId}/documents`.
 
 Request body (`multipart/form-data`; optional members may be omitted):
 ```json
 {
+  "team_id": "team-1",
   "file": "<binary bytes>"
 }
 ```
@@ -2409,6 +2425,7 @@ Response 200 `data` payload (inside `{status,message,data}`); optional members d
 ```json
 {
   "resource": "document",
+  "team_id": "team-1",
   "id": "id-placeholder",
   "account_id": "account-id-placeholder",
   "template_id": null,
@@ -2454,6 +2471,7 @@ Response 200 `data` payload (inside `{status,message,data}`); optional members d
 [
   {
     "resource": "document",
+    "team_id": null,
     "id": "id-placeholder",
     "account_id": "account-id-placeholder",
     "template_id": null,
@@ -2495,6 +2513,7 @@ Response 200 `data` payload (inside `{status,message,data}`); optional members d
 [
   {
     "resource": "document",
+    "team_id": null,
     "id": "id-placeholder",
     "account_id": "account-id-placeholder",
     "template_id": null,
@@ -2537,6 +2556,7 @@ Response 200 `data` payload (inside `{status,message,data}`); optional members d
 [
   {
     "resource": "document",
+    "team_id": null,
     "id": "id-placeholder",
     "account_id": "account-id-placeholder",
     "template_id": null,
@@ -2572,11 +2592,12 @@ Response `data` inside `{status,message,data}`:
 ```json
 {
   "resource": "document",
+  "team_id": null,
   "id": "id-placeholder",
   "account_id": "account-id-placeholder",
   "template_id": null,
   "name": "document.pdf",
-  "status": "metadata_ready",
+  "status": "pending_signature",
   "artifacts": {
     "original": "https://example.com/resource"
   },
@@ -2587,6 +2608,7 @@ Response `data` inside `{status,message,data}`:
   "decline_reason": null,
   "declined_by": {
     "resource": "signer",
+    "language": null,
     "id": "id-placeholder",
     "full_name": "Example Person",
     "email": "person@example.com",
@@ -2613,6 +2635,7 @@ Response `data` inside `{status,message,data}`:
     "signers": [
       {
         "resource": "signer",
+        "language": null,
         "id": "id-placeholder",
         "full_name": "Example Person",
         "email": "person@example.com",
@@ -2621,7 +2644,7 @@ Response `data` inside `{status,message,data}`:
         "has_accepted_terms": false,
         "verification_method": "Email",
         "notification_methods": [
-          "example"
+          "Email"
         ],
         "step": 1,
         "notified": true,
@@ -2709,11 +2732,12 @@ Response `data` inside `{status,message,data}`:
 ```json
 {
   "resource": "document",
+  "team_id": null,
   "id": "id-placeholder",
   "account_id": "account-id-placeholder",
   "template_id": null,
   "name": "document.pdf",
-  "status": "metadata_ready",
+  "status": "pending_signature",
   "artifacts": {
     "original": "https://example.com/resource"
   },
@@ -2724,6 +2748,7 @@ Response `data` inside `{status,message,data}`:
   "decline_reason": null,
   "declined_by": {
     "resource": "signer",
+    "language": null,
     "id": "id-placeholder",
     "full_name": "Example Person",
     "email": "person@example.com",
@@ -2750,6 +2775,7 @@ Response `data` inside `{status,message,data}`:
     "signers": [
       {
         "resource": "signer",
+        "language": null,
         "id": "id-placeholder",
         "full_name": "Example Person",
         "email": "person@example.com",
@@ -2758,7 +2784,7 @@ Response `data` inside `{status,message,data}`:
         "has_accepted_terms": false,
         "verification_method": "Email",
         "notification_methods": [
-          "example"
+          "Email"
         ],
         "step": 1,
         "notified": true,
@@ -2843,11 +2869,12 @@ Response `data` inside `{status,message,data}`:
 ```json
 {
   "resource": "document",
+  "team_id": null,
   "id": "id-placeholder",
   "account_id": "account-id-placeholder",
   "template_id": null,
   "name": "document.pdf",
-  "status": "metadata_ready",
+  "status": "pending_signature",
   "artifacts": {
     "original": "https://example.com/resource"
   },
@@ -2858,6 +2885,7 @@ Response `data` inside `{status,message,data}`:
   "decline_reason": null,
   "declined_by": {
     "resource": "signer",
+    "language": null,
     "id": "id-placeholder",
     "full_name": "Example Person",
     "email": "person@example.com",
@@ -2884,6 +2912,7 @@ Response `data` inside `{status,message,data}`:
     "signers": [
       {
         "resource": "signer",
+        "language": null,
         "id": "id-placeholder",
         "full_name": "Example Person",
         "email": "person@example.com",
@@ -2892,7 +2921,7 @@ Response `data` inside `{status,message,data}`:
         "has_accepted_terms": false,
         "verification_method": "Email",
         "notification_methods": [
-          "example"
+          "Email"
         ],
         "step": 1,
         "notified": true,
@@ -2985,11 +3014,12 @@ Response `data` inside `{status,message,data}`:
 ```json
 {
   "resource": "document",
+  "team_id": null,
   "id": "id-placeholder",
   "account_id": "account-id-placeholder",
   "template_id": null,
   "name": "document.pdf",
-  "status": "metadata_ready",
+  "status": "pending_signature",
   "artifacts": {
     "original": "https://example.com/resource"
   },
@@ -3000,6 +3030,7 @@ Response `data` inside `{status,message,data}`:
   "decline_reason": null,
   "declined_by": {
     "resource": "signer",
+    "language": null,
     "id": "id-placeholder",
     "full_name": "Example Person",
     "email": "person@example.com",
@@ -3026,6 +3057,7 @@ Response `data` inside `{status,message,data}`:
     "signers": [
       {
         "resource": "signer",
+        "language": null,
         "id": "id-placeholder",
         "full_name": "Example Person",
         "email": "person@example.com",
@@ -3034,7 +3066,7 @@ Response `data` inside `{status,message,data}`:
         "has_accepted_terms": false,
         "verification_method": "Email",
         "notification_methods": [
-          "example"
+          "Email"
         ],
         "step": 1,
         "notified": true,
@@ -3236,6 +3268,7 @@ Response 200 `data` payload (inside `{status,message,data}`):
 ```json
 {
   "resource": "document",
+  "team_id": null,
   "id": "id-placeholder",
   "account_id": "account-id-placeholder",
   "template_id": null,
@@ -3341,11 +3374,12 @@ Response `data` inside `{status,message,data}`:
 ```json
 {
   "resource": "document",
+  "team_id": null,
   "id": "id-placeholder",
   "account_id": "account-id-placeholder",
   "template_id": null,
   "name": "document.pdf",
-  "status": "metadata_ready",
+  "status": "pending_signature",
   "artifacts": {
     "original": "https://example.com/resource"
   },
@@ -3356,6 +3390,7 @@ Response `data` inside `{status,message,data}`:
   "decline_reason": null,
   "declined_by": {
     "resource": "signer",
+    "language": null,
     "id": "id-placeholder",
     "full_name": "Example Person",
     "email": "person@example.com",
@@ -3382,6 +3417,7 @@ Response `data` inside `{status,message,data}`:
     "signers": [
       {
         "resource": "signer",
+        "language": null,
         "id": "id-placeholder",
         "full_name": "Example Person",
         "email": "person@example.com",
@@ -3390,7 +3426,7 @@ Response `data` inside `{status,message,data}`:
         "has_accepted_terms": false,
         "verification_method": "Email",
         "notification_methods": [
-          "example"
+          "Email"
         ],
         "step": 1,
         "notified": true,
@@ -3477,6 +3513,7 @@ Wire operation: `POST /v1/accounts/{accountId}/templates/{templateId}/documents`
 Request body (`application/json`; optional fields may be omitted):
 ```json
 {
+  "team_id": "team-1",
   "signers": [
     {
       "role_id": "role-id-placeholder",
@@ -3486,7 +3523,7 @@ Request body (`application/json`; optional fields may be omitted):
       "whatsapp_phone_number": "+5548999999999",
       "verification_method": "Email",
       "notification_methods": [
-        "example"
+        "Email"
       ],
       "embedded": false,
       "step": 1
@@ -3500,7 +3537,7 @@ Request body (`application/json`; optional fields may be omitted):
   ],
   "name": "sample-contract-one-page.pdf",
   "message": "Message to the signers",
-  "expires_at": "2024-07-30T23:59:00Z",
+  "expires_at": "2027-01-30T23:59:00Z",
   "tags": [
     "example"
   ],
@@ -3512,125 +3549,32 @@ Response `data` inside `{status,message,data}`:
 ```json
 {
   "resource": "document",
-  "id": "id-placeholder",
-  "account_id": "account-id-placeholder",
-  "template_id": null,
-  "name": "document.pdf",
-  "status": "metadata_ready",
-  "artifacts": {
-    "original": "https://example.com/resource"
-  },
+  "id": "doc-1",
+  "account_id": "account-1",
+  "team_id": "team-1",
+  "template_id": "template-1",
+  "name": "sample-contract-one-page.pdf",
+  "status": "uploaded",
+  "artifacts": {},
   "is_closed": false,
-  "signing_url": "https://example.com/resource",
-  "verification_code": "verification-code-placeholder",
-  "verification_url": "https://example.com/resource",
+  "signing_url": null,
+  "verification_code": null,
+  "verification_url": null,
   "decline_reason": null,
-  "declined_by": {
-    "resource": "signer",
-    "id": "id-placeholder",
-    "full_name": "Example Person",
-    "email": "person@example.com",
-    "whatsapp_phone_number": "+5548999990000",
-    "government_id": "government-id-placeholder",
-    "has_accepted_terms": false
-  },
+  "declined_by": null,
   "tags": [
     {
-      "id": "example",
-      "name": "example",
-      "color": "ff8800"
+      "id": "tag-1",
+      "name": "example"
     }
   ],
-  "assignment": {
-    "resource": "assignment",
-    "id": "id-placeholder",
-    "document_id": "document-id-placeholder",
-    "created_at": "2026-06-03T03:54:16Z",
-    "sender_email": "person@example.com",
-    "method": "virtual",
-    "expires_at": null,
-    "message": "example",
-    "signers": [
-      {
-        "resource": "signer",
-        "id": "id-placeholder",
-        "full_name": "Example Person",
-        "email": "person@example.com",
-        "whatsapp_phone_number": "+5548999990000",
-        "government_id": "government-id-placeholder",
-        "has_accepted_terms": false,
-        "verification_method": "Email",
-        "notification_methods": [
-          "example"
-        ],
-        "step": 1,
-        "notified": true,
-        "identity_verification_status": "InReview",
-        "completed": true,
-        "notification_history": [
-          {
-            "event": "signature_request",
-            "status": "failed",
-            "error_code": "MailboxFull",
-            "error_message": "A caixa de entrada do destinatário está cheia. Peça ao signatário para liberar espaço ou use outro e-mail.",
-            "sent_at": "2026-07-07T12:00:00Z",
-            "failed_at": "2026-07-07T12:05:00Z"
-          }
-        ]
-      }
-    ],
-    "copy_receivers": [
-      {}
-    ],
-    "items": [
-      {
-        "id": "example",
-        "page": {
-          "id": "id-placeholder",
-          "number": 1,
-          "height": 2100,
-          "width": 1275,
-          "download_url": "https://example.com/resource"
-        },
-        "signer": {},
-        "field": {},
-        "display_settings": null,
-        "value": null,
-        "completed": true
-      }
-    ],
-    "summary": {
-      "signer_count": 1,
-      "completed_count": 1,
-      "signers": [
-        {}
-      ]
-    },
-    "signing_urls": [
-      {
-        "signer_id": "example",
-        "url": "https://example.com/resource",
-        "embedded": false
-      }
-    ]
-  },
-  "pages": [
-    {
-      "id": "id-placeholder",
-      "number": 1,
-      "height": 2100,
-      "width": 1275,
-      "download_url": "https://example.com/resource"
-    }
-  ],
+  "assignment": null,
+  "pages": [],
   "envelope_id": null,
-  "envelope": {
-    "id": "id-placeholder",
-    "name": "Contrato de prestação de serviços"
-  },
-  "has_contract": true,
-  "created_at": "2026-06-03T03:54:16Z",
-  "updated_at": "2026-06-03T03:54:16Z"
+  "envelope": null,
+  "has_contract": false,
+  "created_at": "2026-12-01T10:00:00Z",
+  "updated_at": "2026-12-01T10:00:00Z"
 }
 ```
 @param templateId Existing template identifier.
@@ -3735,6 +3679,7 @@ Response 200 `data` payload (inside `{status,message,data}`); optional members d
 ```json
 {
   "resource": "document",
+  "team_id": null,
   "id": "id-placeholder",
   "account_id": "account-id-placeholder",
   "template_id": null,
@@ -3829,11 +3774,12 @@ Response `data` inside `{status,message,data}`:
 ```json
 {
   "resource": "document",
+  "team_id": null,
   "id": "id-placeholder",
   "account_id": "account-id-placeholder",
   "template_id": null,
   "name": "document.pdf",
-  "status": "metadata_ready",
+  "status": "pending_signature",
   "artifacts": {
     "original": "https://example.com/resource"
   },
@@ -3844,6 +3790,7 @@ Response `data` inside `{status,message,data}`:
   "decline_reason": null,
   "declined_by": {
     "resource": "signer",
+    "language": null,
     "id": "id-placeholder",
     "full_name": "Example Person",
     "email": "person@example.com",
@@ -3870,6 +3817,7 @@ Response `data` inside `{status,message,data}`:
     "signers": [
       {
         "resource": "signer",
+        "language": null,
         "id": "id-placeholder",
         "full_name": "Example Person",
         "email": "person@example.com",
@@ -3878,7 +3826,7 @@ Response `data` inside `{status,message,data}`:
         "has_accepted_terms": false,
         "verification_method": "Email",
         "notification_methods": [
-          "example"
+          "Email"
         ],
         "step": 1,
         "notified": true,
@@ -3968,11 +3916,12 @@ Response `data` inside `{status,message,data}`:
 ```json
 {
   "resource": "document",
+  "team_id": null,
   "id": "id-placeholder",
   "account_id": "account-id-placeholder",
   "template_id": null,
   "name": "document.pdf",
-  "status": "metadata_ready",
+  "status": "pending_signature",
   "artifacts": {
     "original": "https://example.com/resource"
   },
@@ -3983,6 +3932,7 @@ Response `data` inside `{status,message,data}`:
   "decline_reason": null,
   "declined_by": {
     "resource": "signer",
+    "language": null,
     "id": "id-placeholder",
     "full_name": "Example Person",
     "email": "person@example.com",
@@ -4009,6 +3959,7 @@ Response `data` inside `{status,message,data}`:
     "signers": [
       {
         "resource": "signer",
+        "language": null,
         "id": "id-placeholder",
         "full_name": "Example Person",
         "email": "person@example.com",
@@ -4017,7 +3968,7 @@ Response `data` inside `{status,message,data}`:
         "has_accepted_terms": false,
         "verification_method": "Email",
         "notification_methods": [
-          "example"
+          "Email"
         ],
         "step": 1,
         "notified": true,
@@ -4405,6 +4356,7 @@ Response `data` inside `{status,message,data}`:
 [
   {
     "resource": "envelope",
+    "team_id": null,
     "id": "id-placeholder",
     "name": "Contrato de prestação de serviços",
     "message": "Segue o contrato e seus anexos.",
@@ -4474,13 +4426,13 @@ Request body (`application/json`; optional fields may be omitted):
   "documents": [
     {
       "id": "id-placeholder",
-      "method": "virtual",
+      "method": "collect",
       "entries": [
         {
           "page_id": "example",
           "fields": [
             {
-              "signer_id": "example",
+              "signer_id": "id-placeholder",
               "field_id": "example",
               "display_settings": {
                 "left": 69,
@@ -4496,11 +4448,11 @@ Request body (`application/json`; optional fields may be omitted):
         }
       ],
       "signer_ids": [
-        "example"
+        "id-placeholder"
       ],
-      "expires_at": "example",
+      "expires_at": "2027-01-02T12:00:00Z",
       "copy_receiver_ids": [
-        "example"
+        "copy-1"
       ]
     }
   ]
@@ -4511,6 +4463,7 @@ Response `data` inside `{status,message,data}`:
 ```json
 {
   "resource": "envelope",
+  "team_id": null,
   "id": "id-placeholder",
   "name": "Contrato de prestação de serviços",
   "message": "Segue o contrato e seus anexos.",
@@ -4577,13 +4530,13 @@ Request body (`application/json`; optional fields may be omitted):
   "documents": [
     {
       "id": "id-placeholder",
-      "method": "virtual",
+      "method": "collect",
       "entries": [
         {
           "page_id": "example",
           "fields": [
             {
-              "signer_id": "example",
+              "signer_id": "id-placeholder",
               "field_id": "example",
               "display_settings": {
                 "left": 69,
@@ -4599,11 +4552,11 @@ Request body (`application/json`; optional fields may be omitted):
         }
       ],
       "signer_ids": [
-        "example"
+        "id-placeholder"
       ],
-      "expires_at": "example",
+      "expires_at": "2027-01-02T12:00:00Z",
       "copy_receiver_ids": [
-        "example"
+        "copy-1"
       ]
     }
   ]
@@ -4647,6 +4600,7 @@ Response `data` inside `{status,message,data}`:
 ```json
 {
   "resource": "envelope",
+  "team_id": null,
   "id": "id-placeholder",
   "name": "Contrato de prestação de serviços",
   "message": "Segue o contrato e seus anexos.",
@@ -4708,6 +4662,7 @@ Response `data` inside `{status,message,data}`:
 ```json
 {
   "resource": "envelope",
+  "team_id": null,
   "id": "id-placeholder",
   "name": "Contrato de prestação de serviços",
   "message": "Segue o contrato e seus anexos.",
@@ -4846,7 +4801,7 @@ Request body (`application/json`; optional fields may be omitted):
 ```json
 {
   "id": "id-placeholder",
-  "method": "virtual",
+  "method": "collect",
   "entries": [
     {
       "page_id": "example",
@@ -4870,9 +4825,9 @@ Request body (`application/json`; optional fields may be omitted):
   "signer_ids": [
     "example"
   ],
-  "expires_at": "example",
+  "expires_at": "2027-01-02T12:00:00Z",
   "copy_receiver_ids": [
-    "example"
+    "copy-1"
   ],
   "max_total_credits": 1.5
 }
@@ -4882,6 +4837,7 @@ Response `data` inside `{status,message,data}`:
 ```json
 {
   "resource": "envelope",
+  "team_id": null,
   "id": "id-placeholder",
   "name": "Contrato de prestação de serviços",
   "message": "Segue o contrato e seus anexos.",
@@ -4934,6 +4890,7 @@ Response `data` inside `{status,message,data}`:
 ```json
 {
   "resource": "envelope",
+  "team_id": null,
   "id": "id-placeholder",
   "name": "Contrato de prestação de serviços",
   "message": "Segue o contrato e seus anexos.",
@@ -5249,6 +5206,7 @@ Response 200 `data` payload (inside `{status,message,data}`); optional members d
 ```json
 {
   "resource": "signer",
+  "language": null,
   "id": "id-placeholder",
   "full_name": "Example",
   "email": null,
@@ -5280,11 +5238,12 @@ Response `data` inside `{status,message,data}`:
 ```json
 {
   "resource": "document",
+  "team_id": null,
   "id": "id-placeholder",
   "account_id": "account-id-placeholder",
   "template_id": null,
   "name": "document.pdf",
-  "status": "metadata_ready",
+  "status": "pending_signature",
   "artifacts": {
     "original": "https://example.com/resource"
   },
@@ -5295,6 +5254,7 @@ Response `data` inside `{status,message,data}`:
   "decline_reason": null,
   "declined_by": {
     "resource": "signer",
+    "language": null,
     "id": "id-placeholder",
     "full_name": "Example Person",
     "email": "person@example.com",
@@ -5321,6 +5281,7 @@ Response `data` inside `{status,message,data}`:
     "signers": [
       {
         "resource": "signer",
+        "language": null,
         "id": "id-placeholder",
         "full_name": "Example Person",
         "email": "person@example.com",
@@ -5329,7 +5290,7 @@ Response `data` inside `{status,message,data}`:
         "has_accepted_terms": false,
         "verification_method": "Email",
         "notification_methods": [
-          "example"
+          "Email"
         ],
         "step": 1,
         "notified": true,
@@ -5401,6 +5362,7 @@ Response `data` inside `{status,message,data}`:
   "updated_at": "2026-06-03T03:54:16Z",
   "current_signer": {
     "resource": "signer",
+    "language": null,
     "id": "id-placeholder",
     "full_name": "Example Person",
     "email": "person@example.com",
@@ -5409,7 +5371,7 @@ Response `data` inside `{status,message,data}`:
     "has_accepted_terms": false,
     "verification_method": "Email",
     "notification_methods": [
-      "example"
+      "Email"
     ],
     "completed": false
   },
@@ -5437,11 +5399,12 @@ Response `data` inside `{status,message,data}`:
 ```json
 {
   "resource": "document",
+  "team_id": null,
   "id": "id-placeholder",
   "account_id": "account-id-placeholder",
   "template_id": null,
   "name": "document.pdf",
-  "status": "metadata_ready",
+  "status": "pending_signature",
   "artifacts": {
     "original": "https://example.com/resource"
   },
@@ -5452,6 +5415,7 @@ Response `data` inside `{status,message,data}`:
   "decline_reason": null,
   "declined_by": {
     "resource": "signer",
+    "language": null,
     "id": "id-placeholder",
     "full_name": "Example Person",
     "email": "person@example.com",
@@ -5478,6 +5442,7 @@ Response `data` inside `{status,message,data}`:
     "signers": [
       {
         "resource": "signer",
+        "language": null,
         "id": "id-placeholder",
         "full_name": "Example Person",
         "email": "person@example.com",
@@ -5486,7 +5451,7 @@ Response `data` inside `{status,message,data}`:
         "has_accepted_terms": false,
         "verification_method": "Email",
         "notification_methods": [
-          "example"
+          "Email"
         ],
         "step": 1,
         "notified": true,
@@ -5558,6 +5523,7 @@ Response `data` inside `{status,message,data}`:
   "updated_at": "2026-06-03T03:54:16Z",
   "current_signer": {
     "resource": "signer",
+    "language": null,
     "id": "id-placeholder",
     "full_name": "Example Person",
     "email": "person@example.com",
@@ -5566,7 +5532,7 @@ Response `data` inside `{status,message,data}`:
     "has_accepted_terms": false,
     "verification_method": "Email",
     "notification_methods": [
-      "example"
+      "Email"
     ],
     "completed": false
   },
@@ -5598,11 +5564,12 @@ Response `data` inside `{status,message,data}`:
 ```json
 {
   "resource": "document",
+  "team_id": null,
   "id": "id-placeholder",
   "account_id": "account-id-placeholder",
   "template_id": null,
   "name": "document.pdf",
-  "status": "metadata_ready",
+  "status": "pending_signature",
   "artifacts": {
     "original": "https://example.com/resource"
   },
@@ -5613,6 +5580,7 @@ Response `data` inside `{status,message,data}`:
   "decline_reason": null,
   "declined_by": {
     "resource": "signer",
+    "language": null,
     "id": "id-placeholder",
     "full_name": "Example Person",
     "email": "person@example.com",
@@ -5639,6 +5607,7 @@ Response `data` inside `{status,message,data}`:
     "signers": [
       {
         "resource": "signer",
+        "language": null,
         "id": "id-placeholder",
         "full_name": "Example Person",
         "email": "person@example.com",
@@ -5647,7 +5616,7 @@ Response `data` inside `{status,message,data}`:
         "has_accepted_terms": false,
         "verification_method": "Email",
         "notification_methods": [
-          "example"
+          "Email"
         ],
         "step": 1,
         "notified": true,
@@ -5719,6 +5688,7 @@ Response `data` inside `{status,message,data}`:
   "updated_at": "2026-06-03T03:54:16Z",
   "current_signer": {
     "resource": "signer",
+    "language": null,
     "id": "id-placeholder",
     "full_name": "Example Person",
     "email": "person@example.com",
@@ -5727,7 +5697,7 @@ Response `data` inside `{status,message,data}`:
     "has_accepted_terms": false,
     "verification_method": "Email",
     "notification_methods": [
-      "example"
+      "Email"
     ],
     "completed": false
   },
@@ -5755,11 +5725,12 @@ Response `data` inside `{status,message,data}`:
 ```json
 {
   "resource": "document",
+  "team_id": null,
   "id": "id-placeholder",
   "account_id": "account-id-placeholder",
   "template_id": null,
   "name": "document.pdf",
-  "status": "metadata_ready",
+  "status": "pending_signature",
   "artifacts": {
     "original": "https://example.com/resource"
   },
@@ -5770,6 +5741,7 @@ Response `data` inside `{status,message,data}`:
   "decline_reason": null,
   "declined_by": {
     "resource": "signer",
+    "language": null,
     "id": "id-placeholder",
     "full_name": "Example Person",
     "email": "person@example.com",
@@ -5796,6 +5768,7 @@ Response `data` inside `{status,message,data}`:
     "signers": [
       {
         "resource": "signer",
+        "language": null,
         "id": "id-placeholder",
         "full_name": "Example Person",
         "email": "person@example.com",
@@ -5804,7 +5777,7 @@ Response `data` inside `{status,message,data}`:
         "has_accepted_terms": false,
         "verification_method": "Email",
         "notification_methods": [
-          "example"
+          "Email"
         ],
         "step": 1,
         "notified": true,
@@ -5876,6 +5849,7 @@ Response `data` inside `{status,message,data}`:
   "updated_at": "2026-06-03T03:54:16Z",
   "current_signer": {
     "resource": "signer",
+    "language": null,
     "id": "id-placeholder",
     "full_name": "Example Person",
     "email": "person@example.com",
@@ -5884,7 +5858,7 @@ Response `data` inside `{status,message,data}`:
     "has_accepted_terms": false,
     "verification_method": "Email",
     "notification_methods": [
-      "example"
+      "Email"
     ],
     "completed": false
   },
@@ -6173,6 +6147,7 @@ Response 200 `data` payload (inside `{status,message,data}`); optional members d
 [
   {
     "resource": "document",
+    "team_id": null,
     "id": "id-placeholder",
     "account_id": "account-id-placeholder",
     "template_id": null,
@@ -6220,6 +6195,7 @@ Response 200 `data` payload (inside `{status,message,data}`); optional members d
 [
   {
     "resource": "document",
+    "team_id": null,
     "id": "id-placeholder",
     "account_id": "account-id-placeholder",
     "template_id": null,
@@ -6407,6 +6383,7 @@ Response `data` inside `{status,message,data}`:
 [
   {
     "resource": "document",
+    "team_id": null,
     "id": "id-placeholder",
     "account_id": "id-placeholder",
     "template_id": null,
@@ -6466,7 +6443,8 @@ Request body (`application/json`; optional members may be omitted):
 {
   "full_name": "Example",
   "email": "person@example.com",
-  "whatsapp_phone_number": "+15555550100"
+  "whatsapp_phone_number": "+15555550100",
+  "government_id": "AB123456000195"
 }
 ```
 
@@ -6474,12 +6452,13 @@ Response 200 `data` payload (inside `{status,message,data}`); optional members d
 ```json
 {
   "resource": "signer",
+  "language": null,
   "id": "id-placeholder",
   "full_name": "Example",
-  "email": null,
-  "whatsapp_phone_number": null,
-  "government_id": null,
-  "has_accepted_terms": true
+  "email": "person@example.com",
+  "whatsapp_phone_number": "+15555550100",
+  "government_id": "AB123456000195",
+  "has_accepted_terms": false
 }
 ```
 
@@ -6502,6 +6481,7 @@ Response 200 `data` payload (inside `{status,message,data}`); optional members d
 ```json
 {
   "resource": "signer",
+  "language": null,
   "id": "id-placeholder",
   "full_name": "Example",
   "email": null,
@@ -6533,6 +6513,7 @@ Response 200 `data` payload (inside `{status,message,data}`); optional members d
 [
   {
     "resource": "signer",
+    "language": null,
     "id": "id-placeholder",
     "full_name": "Example",
     "email": null,
@@ -6574,6 +6555,7 @@ Response 200 `data` payload (inside `{status,message,data}`); optional members d
 ```json
 {
   "resource": "signer",
+  "language": null,
   "id": "id-placeholder",
   "full_name": "Example",
   "email": null,
@@ -6626,6 +6608,7 @@ Response 200 `data` payload (inside `{status,message,data}`); optional members d
 [
   {
     "resource": "signer",
+    "language": null,
     "id": "id-placeholder",
     "full_name": "Example",
     "email": null,
@@ -6657,6 +6640,7 @@ exposed through [PaginatedResult.meta]:
 [
   {
     "resource": "document",
+    "team_id": null,
     "id": "doc-id",
     "account_id": "account-id",
     "template_id": null,
@@ -6698,6 +6682,7 @@ Response 200 `data` payload (inside `{status,message,data}`):
 [
   {
     "resource": "document",
+    "team_id": null,
     "id": "doc-id",
     "account_id": "account-id",
     "template_id": null,
@@ -6740,6 +6725,7 @@ Response 200 `data` payload (inside `{status,message,data}`); optional members d
 ```json
 {
   "resource": "signer",
+  "language": null,
   "id": "id-placeholder",
   "full_name": "Example",
   "email": null,
@@ -7041,6 +7027,7 @@ Response 200 `data` payload (inside `{status,message,data}`); optional members d
   "telephone": null,
   "government_id": null,
   "is_email_verified": true,
+  "language": "en",
   "has_accepted_terms": true,
   "created_at": "2026-01-01T00:00:00Z",
   "to_be_deleted_at": null
@@ -8132,6 +8119,8 @@ Response `data` inside `{status,message,data}`:
 ```json
 {
   "plan": "Pro",
+  "type": "plan",
+  "features": [{"id":"feature-1","code":"Embed","name":"Embedded signing"}],
   "documents_renewal_date": "2026-12-01",
   "balances": {
     "documents": {
@@ -8330,7 +8319,7 @@ Complete flat response body (name/email claims depend on granted scopes):
 
 ### `oauth.protectedResourceMetadata`
 
-Request: `GET {apiOrigin}/.well-known/oauth-protected-resource`; no credentials or body.
+Request: `GET /.well-known/oauth-protected-resource`; no credentials or body.
 Complete flat response body:
 ```json
 {
@@ -8345,6 +8334,8 @@ Complete flat response body:
     "templates:write",
     "account:read",
     "webhooks:write",
+    "teams:read",
+    "teams:write",
     "openid",
     "profile",
     "email"
@@ -8356,6 +8347,8 @@ Complete flat response body:
 ```
 
 ### `oauth.authorizationServerMetadata`
+
+The issuer in the discovery document must match the requested authorization server.
 
 Request: `GET {issuer}/.well-known/oauth-authorization-server`; no credentials or body.
 Complete flat response body:
@@ -8378,6 +8371,8 @@ Complete flat response body:
     "templates:write",
     "account:read",
     "webhooks:write",
+    "teams:read",
+    "teams:write",
     "openid",
     "profile",
     "email",
@@ -8446,6 +8441,9 @@ Response 200 `data` payload:
 
 ### `assignments.getNotificationHistory`
 
+Use `NotificationDeliveryStatus` to read progress and `NotificationErrorCode` for a failed delivery.
+Branch on the code and display the localized message. Unknown future codes remain available as strings.
+
 Reads delivery attempts with delivered_at and opened_at for each signer. Requires documents:read. Open times are hints, not proof of reading, and may be null. Unassigned documents return an empty list.
 
 Wire operation: `GET /v1/documents/{documentId}/notification-history`.
@@ -8476,14 +8474,14 @@ Response 200 `data` payload:
 
 ### `assignments.schedule`
 
-Schedules an assignment without sending or charging now. sendAt is Unix seconds, one hour to 90 days ahead. The server checks expiration is at least two hours later. Requires documents:write. Only one pending send may include a document; the job checks every five minutes. Creation is not retried. A later failure records its reason and notifies the scheduling member (or active owners if the member left).
+Schedules an assignment under an active paid plan or contract without sending or charging now. sendAt is Unix seconds, one hour to 90 days ahead. The server checks expiration is at least two hours later. Requires documents:write. Only one pending send may include a document; the job checks every five minutes. Creation is not retried. A later failure records its reason and notifies the scheduling member (or active owners if the member left).
 
 Wire operation: `POST /v1/documents/{documentId}/scheduled-sends`.
 
 Request body (`application/json`; optional fields may be omitted):
 ```json
 {
-  "method": "virtual",
+  "method": "collect",
   "signers": [
     {
       "id": "example",
@@ -8520,7 +8518,7 @@ Request body (`application/json`; optional fields may be omitted):
   "reminder": "weekly",
   "expires_at": "2027-01-02T12:00:00Z",
   "copy_receiver_ids": [
-    "example"
+    "copy-1"
   ],
   "max_total_credits": 1,
   "send_at": 1798804800
@@ -8550,7 +8548,7 @@ Response 200 `data` payload:
 
 ### `assignments.scheduleEnvelope`
 
-Schedules an envelope without creating it or charging now. sendAt is Unix seconds, one hour to 90 days ahead; document expirations must be at least two hours later. Requires documents:write and the Envelopes feature. Each call creates a separate send: idempotencyKey is unsupported and must be null. The job checks every five minutes; failures retain the reason and notify the scheduling member or active owners.
+Schedules an envelope under an active paid plan or contract without creating it or charging now. sendAt is Unix seconds, one hour to 90 days ahead; document expirations must be at least two hours later. Requires documents:write and the Envelopes feature. Each call creates a separate send: idempotencyKey is unsupported and must be null. The job checks every five minutes; failures retain the reason and notify the scheduling member or active owners.
 
 Wire operation: `POST /v1/accounts/{accountId}/scheduled-sends`.
 
@@ -8574,7 +8572,7 @@ Request body (`application/json`; optional fields may be omitted):
   "documents": [
     {
       "id": "example",
-      "method": "virtual",
+      "method": "collect",
       "entries": [
         {
           "page_id": "example",
@@ -8600,7 +8598,7 @@ Request body (`application/json`; optional fields may be omitted):
       ],
       "expires_at": "2027-01-02T12:00:00Z",
       "copy_receiver_ids": [
-        "example"
+        "copy-1"
       ]
     }
   ],
@@ -8733,6 +8731,7 @@ Response 200 `data` payload:
 [
   {
     "resource": "signer",
+    "language": null,
     "id": "example",
     "full_name": "Example Person",
     "email": "person@example.com",
@@ -8764,6 +8763,7 @@ Response 200 `data` payload:
 [
   {
     "resource": "signer",
+    "language": null,
     "id": "example",
     "full_name": "Example Person",
     "email": "person@example.com",
@@ -8834,3 +8834,480 @@ Response `data`:
 ```
 
 Zero is a value. Null is serialized explicitly so the server can apply the field's required/optional rule.
+
+## Teams, workspace identity and signer language
+
+### `teams.list`
+
+Lists teams by name. OAuth requires `teams:read`.
+
+Wire operation: `GET /v1/accounts/{accountId}/teams`.
+
+Request body: none.
+
+Response 200 `data`
+
+```json
+[
+  {
+    "id": "team-1",
+    "name": "Legal",
+    "visibility": "sender",
+    "member_ids": [
+      "member-1"
+    ],
+    "created_at": "2026-01-01T00:00:00Z",
+    "updated_at": "2026-01-02T00:00:00Z"
+  }
+]
+```
+
+### `teams.create`
+
+Creates a team as an owner with `teams:write`. Names allow 1–64 characters. Visibility defaults to `team`.
+
+Wire operation: `POST /v1/accounts/{accountId}/teams`.
+
+Request body
+
+```json
+{
+  "name": "Legal",
+  "visibility": "sender"
+}
+```
+
+Response 200 `data`
+
+```json
+{
+  "id": "team-1",
+  "name": "Legal",
+  "visibility": "sender",
+  "member_ids": [],
+  "created_at": "2026-01-01T00:00:00Z",
+  "updated_at": "2026-01-02T00:00:00Z"
+}
+```
+
+### `teams.update`
+
+Changes the name or visibility as an owner with `teams:write`. Omit unchanged properties.
+
+Wire operation: `PUT /v1/accounts/{accountId}/teams/{teamId}`.
+
+Request body
+
+```json
+{
+  "name": "Legal",
+  "visibility": "sender"
+}
+```
+
+Response 200 `data`
+
+```json
+{
+  "id": "team-1",
+  "name": "Legal",
+  "visibility": "sender",
+  "member_ids": [
+    "member-1"
+  ],
+  "created_at": "2026-01-01T00:00:00Z",
+  "updated_at": "2026-01-02T00:00:00Z"
+}
+```
+
+### `teams.delete`
+
+Deletes a team as an owner with `teams:write`. Omit the destination to refuse a nonempty team (409).
+A destination sends `?team_id=team-2`. An explicit empty string sends `?team_id=` and makes all contents workspace-visible.
+
+Wire operation: `DELETE /v1/accounts/{accountId}/teams/{teamId}`.
+
+Request body: none.
+
+Response 200 `data`
+
+```json
+{
+  "deleted": true
+}
+```
+
+### `teams.moveAll`
+
+Moves the entire team as an owner with `teams:write`. Explicit null makes the contents visible to the workspace.
+Scheduled sends keep their times.
+
+Wire operation: `PUT /v1/accounts/{accountId}/teams/{teamId}/move`.
+
+Request body
+
+```json
+{
+  "team_id": null
+}
+```
+
+Response 200 `data`
+
+```json
+{
+  "documents": 2,
+  "envelopes": 1
+}
+```
+
+### `teams.addMembers`
+
+Adds workspace members as an owner with `teams:write`. OAuth callers receive an empty credentials list.
+
+Wire operation: `POST /v1/accounts/{accountId}/teams/{teamId}/members`.
+
+Request body
+
+```json
+{
+  "user_ids": [
+    "member-1"
+  ]
+}
+```
+
+Response 200 `data`
+
+```json
+{
+  "team": {
+    "id": "team-1",
+    "name": "Legal",
+    "visibility": "sender",
+    "member_ids": [
+      "member-1"
+    ],
+    "created_at": "2026-01-01T00:00:00Z",
+    "updated_at": "2026-01-02T00:00:00Z"
+  },
+  "credentials": [
+    {
+      "user_id": "member-1",
+      "api_key": false,
+      "oauth_grants": [
+        {
+          "id": "grant-1",
+          "client": "Integration",
+          "workspace_wide": false
+        }
+      ]
+    }
+  ]
+}
+```
+
+### `teams.removeMember`
+
+Removes a team member as an owner with `teams:write` and returns the updated team.
+
+Wire operation: `DELETE /v1/accounts/{accountId}/teams/{teamId}/members/{userId}`.
+
+Request body: none.
+
+Response 200 `data`
+
+```json
+{
+  "id": "team-1",
+  "name": "Legal",
+  "visibility": "sender",
+  "member_ids": [],
+  "created_at": "2026-01-01T00:00:00Z",
+  "updated_at": "2026-01-02T00:00:00Z"
+}
+```
+
+### `teams.getCredentialReach`
+
+Reads which credentials can see every team. Requires an owner using an API key or login token. OAuth apps receive 403.
+
+Wire operation: `GET /v1/accounts/{accountId}/members/{userId}/credentials`.
+
+Request body: none.
+
+Response 200 `data`
+
+```json
+{
+  "api_key": false,
+  "oauth_grants": [
+    {
+      "id": "grant-1",
+      "client": "Integration",
+      "workspace_wide": false
+    }
+  ]
+}
+```
+
+### `teams.updateCredentialReach`
+
+Changes only the specified access flags as an owner. OAuth apps receive 403. True grants access to every team
+and requires the Teams feature. False restores member visibility. The API key flag survives key rotation.
+
+Wire operation: `PUT /v1/accounts/{accountId}/members/{userId}/credentials`.
+
+Request body
+
+```json
+{
+  "api_key": false,
+  "oauth_grants": {
+    "grant-1": false
+  }
+}
+```
+
+Response 200 `data`
+
+```json
+{
+  "api_key": false,
+  "oauth_grants": [
+    {
+      "id": "grant-1",
+      "client": "Integration",
+      "workspace_wide": false
+    }
+  ]
+}
+```
+
+### `teams.moveDocument`
+
+Moves a document as owner or sender. A sender must belong to the destination team.
+An owner can pass null for workspace visibility. Move an envelope document through its envelope.
+
+Wire operation: `PUT /v1/documents/{documentId}/team`.
+
+Request body
+
+```json
+{
+  "team_id": "team-2"
+}
+```
+
+Response 200 `data`
+
+```json
+{
+  "resource": "document",
+  "id": "doc-1",
+  "account_id": "account-1",
+  "team_id": "team-2",
+  "template_id": null,
+  "name": "Agreement.pdf",
+  "status": "metadata_ready",
+  "artifacts": {
+    "original": "https://example.com/original"
+  },
+  "is_closed": false,
+  "signing_url": null,
+  "decline_reason": null,
+  "declined_by": null,
+  "tags": [],
+  "assignment": null,
+  "pages": [
+    {
+      "id": "page-1",
+      "number": 1,
+      "height": 2100,
+      "width": 1275,
+      "download_url": "https://example.com/page"
+    }
+  ],
+  "created_at": "2026-01-01T00:00:00Z",
+  "updated_at": "2026-01-02T00:00:00Z",
+  "verification_code": null,
+  "verification_url": null,
+  "has_contract": false,
+  "envelope_id": null,
+  "envelope": null
+}
+```
+
+### `teams.moveEnvelope`
+
+Moves an envelope and its documents. A sender must belong to the destination and own every document ever in the envelope.
+An owner can pass null to make it visible to the whole workspace.
+
+Wire operation: `PUT /v1/accounts/{accountId}/envelopes/{envelopeId}/team`.
+
+Request body
+
+```json
+{
+  "team_id": "team-2"
+}
+```
+
+Response 200 `data`
+
+```json
+{
+  "id": "envelope-1",
+  "name": "Agreements",
+  "message": null,
+  "documents": [
+    {
+      "id": "doc-1",
+      "position": 1,
+      "name": "Agreement.pdf",
+      "status": "pending_signature",
+      "artifacts": {
+        "original": "https://example.com/original"
+      },
+      "signers": [
+        {
+          "id": "signer-1",
+          "full_name": "Example",
+          "email": "signer@example.com",
+          "whatsapp_phone_number": null,
+          "completed": false,
+          "signed_at": null
+        }
+      ]
+    }
+  ],
+  "counts": {
+    "pending_signature": 1
+  },
+  "signing_urls": [
+    {
+      "signer_id": "signer-1",
+      "embedded": true,
+      "url": null
+    }
+  ],
+  "team_id": "team-2",
+  "created_at": "2026-01-01T00:00:00Z",
+  "resource": "envelope"
+}
+```
+
+### `workspaces.getIdentity`
+
+Reads the workspace identity as its owner with an API key or login token. OAuth apps receive 403.
+Before registration all values, including the fields of the address, are null.
+
+Wire operation: `GET /v1/accounts/{accountId}/customer`.
+
+Request body: none.
+
+Response 200 `data`
+
+```json
+{
+  "id": "identity-1",
+  "name": "Example",
+  "taxpayer_id": "AB123456000195",
+  "phone_number": "11999990000",
+  "email": "owner@example.com",
+  "municipal_inscription": "123",
+  "state_inscription": "ISENTO",
+  "company": "Example Ltda",
+  "address": {
+    "line1": "Rua Exemplo",
+    "line2": "Sala 2",
+    "house_number": "12",
+    "neighborhood": "Centro",
+    "city": "São Paulo",
+    "state": "SP",
+    "postal_code": "01000-000"
+  },
+  "created_at": "2026-01-01T00:00:00Z",
+  "updated_at": "2026-01-02T00:00:00Z"
+}
+```
+
+### `workspaces.updateIdentity`
+
+Saves identity as the owner with an API key or login token. OAuth apps receive 403.
+The first save needs name, taxpayer ID, phone, email and address with line1, house number, neighborhood and postal code.
+Later saves accept partial changes. The service validates first-save requirements.
+
+Wire operation: `PUT /v1/accounts/{accountId}/customer`.
+
+Request body
+
+```json
+{
+  "name": "Example",
+  "taxpayer_id": "AB123456000195",
+  "phone_number": "11999990000",
+  "email": "owner@example.com",
+  "municipal_inscription": "123",
+  "state_inscription": "ISENTO",
+  "company": "Example Ltda",
+  "address": {
+    "line1": "Rua Exemplo",
+    "line2": "Sala 2",
+    "house_number": "12",
+    "neighborhood": "Centro",
+    "city": "São Paulo",
+    "state": "SP",
+    "postal_code": "01000-000"
+  }
+}
+```
+
+Response 200 `data`
+
+```json
+{
+  "id": "identity-1",
+  "name": "Example",
+  "taxpayer_id": "AB123456000195",
+  "phone_number": "11999990000",
+  "email": "owner@example.com",
+  "municipal_inscription": "123",
+  "state_inscription": "ISENTO",
+  "company": "Example Ltda",
+  "address": {
+    "line1": "Rua Exemplo",
+    "line2": "Sala 2",
+    "house_number": "12",
+    "neighborhood": "Centro",
+    "city": "São Paulo",
+    "state": "SP",
+    "postal_code": "01000-000"
+  },
+  "created_at": "2026-01-01T00:00:00Z",
+  "updated_at": "2026-01-02T00:00:00Z"
+}
+```
+
+### `signerDocuments.setLanguage`
+
+Stores the signing page and message language for this signer in the workspace, including future requests.
+Use `?signer-access-code=code-placeholder` before or after verification. Regional variants normalize to `pt-BR` or `en`.
+
+Wire operation: `PUT /v1/signers/language`.
+
+Request body
+
+```json
+{
+  "language": "en"
+}
+```
+
+Response 200 `data`
+
+```json
+{
+  "language": "en"
+}
+```

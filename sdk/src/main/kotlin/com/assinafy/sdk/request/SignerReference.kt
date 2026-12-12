@@ -24,7 +24,7 @@ import com.google.gson.annotations.SerializedName
  *   account, the signer's CPF or CNPJ in `government_id` (set through `signers.update` after
  *   creation), a virtual assignment, and costs 0.45 credits plus the selected notification.
  *   Biometric verification requires the account feature and a valid CPF in the existing signer's `government_id`.
- * @property notificationMethods Exactly one channel from [NotificationMethod]. Email and WhatsApp
+ * @property notificationMethods A single channel from [NotificationMethod]. An empty list requests inference. Email and WhatsApp
  *   OTP verification must use their matching channel; biometric and certificate verification accept either. Omit to use the API's Email default.
  * @property embedded Use a short-lived embed session; the response signing URL is null.
  * @property signAs Sender-declared capacity from [com.assinafy.sdk.SignerCapacity]; null means Sign.

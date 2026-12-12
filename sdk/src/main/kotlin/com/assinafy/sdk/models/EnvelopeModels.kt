@@ -53,7 +53,11 @@ data class DocumentEnvelope(
     @SerializedName("signing_urls") val signingUrls: List<SigningUrl>? = null,
     @SerializedName("created_at") val createdAt: String? = null,
     @SerializedName("resource") val resource: String? = null,
-)
+) {
+    /** Team identifier when filed under a team, otherwise null. */
+    @SerializedName("team_id")
+    val teamId: String? = null
+}
 
 /**
  * Outcome for one document when cancelling an envelope.

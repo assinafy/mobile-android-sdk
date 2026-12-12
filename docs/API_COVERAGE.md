@@ -2,9 +2,9 @@
 
 Integration mappings for the [live API contract](https://api.assinafy.com.br/v1/docs/openapi.json).
 
-The current OpenAPI document defines 148 operations. This index also retains 12 deployed operations
+The current OpenAPI document defines 162 operations. This index also retains 12 deployed operations
 that the document omits: 11 authentication, MFA, social-login and API-key routes plus the
-single-template read. Of these 160 indexed operations, the SDK maps 158 directly: the hosted signing
+single-template read. Of these 174 indexed operations, the SDK maps 172 directly: the hosted signing
 page performs embed-token exchange, and distributed clients do not create personal API keys.
 
 Account calls use an API key or scoped bearer token. Signer calls use the credential-free transport
@@ -19,6 +19,8 @@ secret; internal token-exchange grants are outside the Android client.
 | `PUT /v1/accounts/{accountId}` | `workspaces.update` | apiKeyAuth, bearerAuth |
 | `DELETE /v1/accounts/{accountId}` | `workspaces.delete` | apiKeyAuth, bearerAuth |
 | `GET /v1/accounts/{accountId}/theme` | `workspaces.getTheme` | apiKeyAuth, bearerAuth |
+| `GET /v1/accounts/{accountId}/customer` | `workspaces.getIdentity` | apiKeyAuth, bearerAuth |
+| `PUT /v1/accounts/{accountId}/customer` | `workspaces.updateIdentity` | apiKeyAuth, bearerAuth |
 | `GET /v1/accounts/{accountId}/usage` | `workspaces.getUsage` | apiKeyAuth, bearerAuth |
 | `GET /v1/accounts/{accountId}/logo` | `workspaces.getLogo` | apiKeyAuth, bearerAuth |
 | `POST /v1/accounts/{accountId}/logo` | `workspaces.uploadLogo` | apiKeyAuth, bearerAuth |
@@ -180,6 +182,7 @@ secret; internal token-exchange grants are outside the Android client.
 | `POST /v1/verify` | `signerDocuments.verifyEmail` | signerAccessCode |
 | `PUT /v1/documents/{documentId}/signers/confirm-data` | `documents.confirmSignerData` | signerAccessCode |
 | `PUT /v1/signers/accept-terms` | `signerDocuments.acceptTerms` | signerAccessCode |
+| `PUT /v1/signers/language` | `signerDocuments.setLanguage` | signerAccessCode |
 | `PUT /v1/signers/stop-reminders` | `signerDocuments.stopReminders` | signerAccessCode |
 | `POST /v1/signature` | `signerDocuments.uploadSignature` | signerAccessCode |
 | `GET /v1/signature/{signatureType}` | `signerDocuments.downloadSignature` | signerAccessCode |
@@ -260,3 +263,19 @@ These operations are part of the live contract.
 | `GET /v1/documents/{documentId}/watchers` | `documents.listWatchers` | apiKeyAuth, bearerAuth |
 | `PUT /v1/documents/{documentId}/watchers` | `documents.setWatchers` | apiKeyAuth, bearerAuth |
 | `POST /v1/accounts/{accountId}/envelopes/{envelopeId}/signers/{signerId}/estimate-resend-cost` | `envelopes.estimateResendCost` | apiKeyAuth, bearerAuth |
+
+## Teams
+
+| Operation | SDK entry point | API security schemes |
+|---|---|---|
+| `GET /v1/accounts/{accountId}/teams` | `teams.list` | apiKeyAuth, bearerAuth |
+| `POST /v1/accounts/{accountId}/teams` | `teams.create` | apiKeyAuth, bearerAuth |
+| `PUT /v1/accounts/{accountId}/teams/{teamId}` | `teams.update` | apiKeyAuth, bearerAuth |
+| `DELETE /v1/accounts/{accountId}/teams/{teamId}` | `teams.delete` | apiKeyAuth, bearerAuth |
+| `PUT /v1/accounts/{accountId}/teams/{teamId}/move` | `teams.moveAll` | apiKeyAuth, bearerAuth |
+| `POST /v1/accounts/{accountId}/teams/{teamId}/members` | `teams.addMembers` | apiKeyAuth, bearerAuth |
+| `DELETE /v1/accounts/{accountId}/teams/{teamId}/members/{userId}` | `teams.removeMember` | apiKeyAuth, bearerAuth |
+| `GET /v1/accounts/{accountId}/members/{userId}/credentials` | `teams.getCredentialReach` | apiKeyAuth, bearerAuth |
+| `PUT /v1/accounts/{accountId}/members/{userId}/credentials` | `teams.updateCredentialReach` | apiKeyAuth, bearerAuth |
+| `PUT /v1/documents/{documentId}/team` | `teams.moveDocument` | apiKeyAuth, bearerAuth |
+| `PUT /v1/accounts/{accountId}/envelopes/{envelopeId}/team` | `teams.moveEnvelope` | apiKeyAuth, bearerAuth |

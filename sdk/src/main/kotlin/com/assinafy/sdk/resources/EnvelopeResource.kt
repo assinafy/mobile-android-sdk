@@ -41,6 +41,7 @@ class EnvelopeResource internal constructor(
      * [
      *   {
      *     "resource": "envelope",
+     *     "team_id": null,
      *     "id": "id-placeholder",
      *     "name": "Contrato de prestação de serviços",
      *     "message": "Segue o contrato e seus anexos.",
@@ -119,13 +120,13 @@ class EnvelopeResource internal constructor(
      *   "documents": [
      *     {
      *       "id": "id-placeholder",
-     *       "method": "virtual",
+     *       "method": "collect",
      *       "entries": [
      *         {
      *           "page_id": "example",
      *           "fields": [
      *             {
-     *               "signer_id": "example",
+     *               "signer_id": "id-placeholder",
      *               "field_id": "example",
      *               "display_settings": {
      *                 "left": 69,
@@ -141,11 +142,11 @@ class EnvelopeResource internal constructor(
      *         }
      *       ],
      *       "signer_ids": [
-     *         "example"
+     *         "id-placeholder"
      *       ],
-     *       "expires_at": "example",
+     *       "expires_at": "2027-01-02T12:00:00Z",
      *       "copy_receiver_ids": [
-     *         "example"
+     *         "copy-1"
      *       ]
      *     }
      *   ]
@@ -156,6 +157,7 @@ class EnvelopeResource internal constructor(
      * ```json
      * {
      *   "resource": "envelope",
+     *   "team_id": null,
      *   "id": "id-placeholder",
      *   "name": "Contrato de prestação de serviços",
      *   "message": "Segue o contrato e seus anexos.",
@@ -227,13 +229,13 @@ class EnvelopeResource internal constructor(
      *   "documents": [
      *     {
      *       "id": "id-placeholder",
-     *       "method": "virtual",
+     *       "method": "collect",
      *       "entries": [
      *         {
      *           "page_id": "example",
      *           "fields": [
      *             {
-     *               "signer_id": "example",
+     *               "signer_id": "id-placeholder",
      *               "field_id": "example",
      *               "display_settings": {
      *                 "left": 69,
@@ -249,11 +251,11 @@ class EnvelopeResource internal constructor(
      *         }
      *       ],
      *       "signer_ids": [
-     *         "example"
+     *         "id-placeholder"
      *       ],
-     *       "expires_at": "example",
+     *       "expires_at": "2027-01-02T12:00:00Z",
      *       "copy_receiver_ids": [
-     *         "example"
+     *         "copy-1"
      *       ]
      *     }
      *   ]
@@ -302,6 +304,7 @@ class EnvelopeResource internal constructor(
      * ```json
      * {
      *   "resource": "envelope",
+     *   "team_id": null,
      *   "id": "id-placeholder",
      *   "name": "Contrato de prestação de serviços",
      *   "message": "Segue o contrato e seus anexos.",
@@ -367,6 +370,7 @@ class EnvelopeResource internal constructor(
      * ```json
      * {
      *   "resource": "envelope",
+     *   "team_id": null,
      *   "id": "id-placeholder",
      *   "name": "Contrato de prestação de serviços",
      *   "message": "Segue o contrato e seus anexos.",
@@ -413,7 +417,7 @@ class EnvelopeResource internal constructor(
         val body = buildMap<String, Any?> {
             request.name?.let { put("name", EnvelopeValidation.envelopeName(it)) }
             if (request.clearMessage) put("message", null) else request.message?.let { put("message", it) }
-            request.documentIds?.let { put("document_ids", EnvelopeValidation.distinctIds(it, "Document ID")) }
+            request.documentIds?.let { put("document_ids", ApiValidator.distinctIds(it, "Document ID")) }
         }
         if (body.isEmpty()) throw ValidationException("At least one envelope change is required")
         return call("Failed to update envelope", DocumentEnvelope::class.java) { http.patch(path, toJsonAllowNulls(body)) }
@@ -541,7 +545,7 @@ class EnvelopeResource internal constructor(
      * ```json
      * {
      *   "id": "id-placeholder",
-     *   "method": "virtual",
+     *   "method": "collect",
      *   "entries": [
      *     {
      *       "page_id": "example",
@@ -565,9 +569,9 @@ class EnvelopeResource internal constructor(
      *   "signer_ids": [
      *     "example"
      *   ],
-     *   "expires_at": "example",
+     *   "expires_at": "2027-01-02T12:00:00Z",
      *   "copy_receiver_ids": [
-     *     "example"
+     *     "copy-1"
      *   ],
      *   "max_total_credits": 1.5
      * }
@@ -577,6 +581,7 @@ class EnvelopeResource internal constructor(
      * ```json
      * {
      *   "resource": "envelope",
+     *   "team_id": null,
      *   "id": "id-placeholder",
      *   "name": "Contrato de prestação de serviços",
      *   "message": "Segue o contrato e seus anexos.",
@@ -635,6 +640,7 @@ class EnvelopeResource internal constructor(
      * ```json
      * {
      *   "resource": "envelope",
+     *   "team_id": null,
      *   "id": "id-placeholder",
      *   "name": "Contrato de prestação de serviços",
      *   "message": "Segue o contrato e seus anexos.",

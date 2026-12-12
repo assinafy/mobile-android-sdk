@@ -22,6 +22,18 @@ import org.junit.jupiter.api.Test
 class AssignmentResourceTest {
 
     @Test
+    fun `empty channels let the API infer notification from verification`() = runTest {
+        val mock = MockApiHttpClient(successResponse("""{"id":"a"}"""))
+        val signer = SignerReference("one", com.assinafy.sdk.VerificationMethod.WHATSAPP, emptyList())
+        AssignmentResource(mock, "account").create("doc", CreateAssignmentRequest(signers = listOf(signer)))
+        assertThat(mock.lastCall().path).isEqualTo("/documents/doc/assignments")
+        assertThat(mock.lastCall().method).isEqualTo("POST")
+        val item = JsonParser.parseString(mock.lastCall().body).asJsonObject["signers"].asJsonArray.single().asJsonObject
+        assertThat(item["notification_methods"].asJsonArray.size()).isZero()
+        assertThat(item["verification_method"].asString).isEqualTo("Whatsapp")
+    }
+
+    @Test
     fun `copy receiver identifiers and finite placement values are checked before network`() {
         val mock = MockApiHttpClient()
         val resource = AssignmentResource(mock, "account")

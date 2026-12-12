@@ -17,15 +17,6 @@ internal object EnvelopeValidation {
             }
         }
 
-    fun distinctIds(
-        values: List<String>,
-        label: String,
-    ): List<String> {
-        val ids = values.map { ApiValidator.requireNonBlank(it, label) }
-        if (ids.isEmpty() || ids.distinct().size != ids.size) throw ValidationException("$label list must be nonempty and distinct")
-        return ids
-    }
-
     fun normalise(request: CreateEnvelopeRequest): Map<String, Any?> {
         val name = envelopeName(request.name)
         ApiValidator.requireCreditCeiling(request.maxTotalCredits)
@@ -36,8 +27,8 @@ internal object EnvelopeValidation {
         ) {
             throw ValidationException("An envelope requires 1..20 signers and documents")
         }
-        val ids = distinctIds(request.signers.map { ApiValidator.requireNonBlank(it.id, "Signer ID") }, "Signer ID")
-        distinctIds(request.documents.map { it.id }, "Document ID")
+        val ids = ApiValidator.distinctIds(request.signers.map { ApiValidator.requireNonBlank(it.id, "Signer ID") }, "Signer ID")
+        ApiValidator.distinctIds(request.documents.map { it.id }, "Document ID")
         if (request.signers.any { it.signAs != null }) throw ValidationException("Signer capacities are supported only on assignments")
         if (request.signers.any { it.step != null }) throw ValidationException("Envelope signers cannot have signing steps")
         val signers =
@@ -73,7 +64,7 @@ internal object EnvelopeValidation {
         signers: List<SignerReference>,
     ): Map<String, Any?> {
         val id = ApiValidator.requireNonBlank(document.id, "Document ID")
-        val ids = distinctIds(document.signerIds, "Signer ID")
+        val ids = ApiValidator.distinctIds(document.signerIds, "Signer ID")
         val method = ApiValidator.requireNonBlank(document.method, "Assignment method")
         val request =
             CreateAssignmentRequest(method = method, signers = signers.filter { it.id?.trim() in ids }, entries = document.entries)

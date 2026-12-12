@@ -94,9 +94,8 @@ internal object AssignmentValidation {
                 request.signers.map { it.verificationMethod to it.step },
             )
             if (method == AssignmentMethod.COLLECT) {
-                val signerIds = request.signers.map { ApiValidator.requireNonBlank(it.id, "Signer ID") }.toSet()
                 val fieldSignerIds = request.entries.orEmpty().flatMap { it.fields }.map { ApiValidator.requireNonBlank(it.signerId, "Assignment field signer ID") }.toSet()
-                if (fieldSignerIds != signerIds) {
+                if (fieldSignerIds != ids.toSet()) {
                     throw ValidationException("Every collect assignment signer must own at least one field")
                 }
             }

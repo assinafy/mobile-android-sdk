@@ -45,6 +45,7 @@ class UserResource internal constructor(
      *   "telephone": null,
      *   "government_id": null,
      *   "is_email_verified": true,
+     *   "language": "en",
      *   "has_accepted_terms": true,
      *   "created_at": "2026-01-01T00:00:00Z",
      *   "to_be_deleted_at": null

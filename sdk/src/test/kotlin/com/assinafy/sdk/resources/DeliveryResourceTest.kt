@@ -1,5 +1,6 @@
 package com.assinafy.sdk.resources
 
+import com.assinafy.sdk.NotificationErrorCode
 import com.assinafy.sdk.SignatureType
 import com.assinafy.sdk.exceptions.ValidationException
 import com.assinafy.sdk.helper.MockApiHttpClient
@@ -50,7 +51,7 @@ class DeliveryResourceTest {
             val mock =
                 MockApiHttpClient(
                     response(
-                        """[{"signer_id":"signer","notification_history":[{"event":"SignatureRequested","status":"Sent","error_code":null,"error_message":null,"sent_at":"2026-11-24T12:00:00Z","failed_at":null,"delivered_at":"2026-11-24T12:00:05Z","opened_at":null}]}]""",
+                        """[{"signer_id":"signer","notification_history":[{"event":"signature_request","status":"delivered","error_code":null,"error_message":null,"sent_at":"2026-11-24T12:00:00Z","failed_at":null,"delivered_at":"2026-11-24T12:00:05Z","opened_at":null}]}]""",
                     ),
                 )
             val history = AssignmentResource(mock).getNotificationHistory(" doc/id ").single()
@@ -60,6 +61,16 @@ class DeliveryResourceTest {
             assertThat(history.notificationHistory.single().deliveredAt).isEqualTo("2026-11-24T12:00:05Z")
             assertThat(history.notificationHistory.single().openedAt).isNull()
         }
+
+    @Test
+    fun `failed notification exposes a stable reason independently of message language`() = runTest {
+        val history = """[{"signer_id":"s","notification_history":[{"status":"failed","error_code":"NotOnWhatsapp","error_message":"Unavailable"}]}]"""
+        val mock = MockApiHttpClient(response(history))
+        val entry = AssignmentResource(mock).getNotificationHistory("doc").single().notificationHistory.single()
+        assertThat(entry.errorCode).isEqualTo(NotificationErrorCode.NOT_ON_WHATSAPP)
+        assertThat(entry.errorMessage).isEqualTo("Unavailable")
+        assertThat(mock.lastCall()).isEqualTo(MockApiHttpClient.Call("GET", "/documents/doc/notification-history"))
+    }
 
     @Test
     fun `envelope reminder estimate uses the resend shape without sending a reminder`() =

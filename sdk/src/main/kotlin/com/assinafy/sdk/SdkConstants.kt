@@ -298,7 +298,37 @@ object CostBlockingReason {
     const val INSUFFICIENT_CREDITS = "InsufficientCredits"
 }
 
-/** Delivery outcome of a WhatsApp notification history entry (`status`). */
+/** Delivery failure codes returned on email and WhatsApp notification history. */
+object NotificationErrorCode {
+    /** The mailbox cannot accept more messages. */
+    const val MAILBOX_FULL = "MailboxFull"
+
+    /** The recipient address does not exist. */
+    const val ADDRESS_NOT_FOUND = "AddressNotFound"
+
+    /** The provider suppressed delivery to this address. */
+    const val ADDRESS_SUPPRESSED = "AddressSuppressed"
+
+    /** The provider rejected the message content. */
+    const val CONTENT_REJECTED = "ContentRejected"
+
+    /** The recipient marked the message as spam. */
+    const val MARKED_AS_SPAM = "MarkedAsSpam"
+
+    /** The number is not registered with WhatsApp. */
+    const val NOT_ON_WHATSAPP = "NotOnWhatsapp"
+
+    /** The provider restricts delivery to this recipient. */
+    const val RECIPIENT_RESTRICTED = "RecipientRestricted"
+
+    /** The message was not sent. */
+    const val NOT_SENT = "NotSent"
+
+    /** No specific cause was available. */
+    const val UNKNOWN = "Unknown"
+}
+
+/** Delivery outcome of an email or WhatsApp notification history entry (`status`). */
 object NotificationDeliveryStatus {
     /** The message was sent. */
     const val SENT = "sent"
@@ -693,4 +723,31 @@ object ScheduledSendType {
 
     /** Envelope state or kind. */
     const val ENVELOPE = "envelope"
+}
+
+/** Access to the documents and envelopes of a team. */
+object TeamVisibility {
+    /** All team members and owners. */
+    const val TEAM = "team"
+
+    /** Only the sender and owners. */
+    const val SENDER = "sender"
+}
+
+/** Supported message languages. */
+object MessageLanguage {
+    /** Brazilian Portuguese. */
+    const val PORTUGUESE = "pt-BR"
+
+    /** English. */
+    const val ENGLISH = "en"
+}
+
+/** Subscription kinds returned by workspace usage. */
+object SubscriptionType {
+    /** Standard subscription. */
+    const val PLAN = "plan"
+
+    /** Enterprise contract. */
+    const val CUSTOM_CONTRACT = "custom_contract"
 }

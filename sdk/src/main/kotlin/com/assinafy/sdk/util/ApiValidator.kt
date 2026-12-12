@@ -1,6 +1,7 @@
 package com.assinafy.sdk.util
 
 import com.assinafy.sdk.AssignmentMethod
+import com.assinafy.sdk.MessageLanguage
 import com.assinafy.sdk.NotificationMethod
 import com.assinafy.sdk.ReminderFrequency
 import com.assinafy.sdk.ValidationCode
@@ -8,6 +9,18 @@ import com.assinafy.sdk.VerificationMethod
 import com.assinafy.sdk.exceptions.ValidationException
 
 internal object ApiValidator {
+
+    private val languageTag = Regex("[a-zA-Z]{2}(-[a-zA-Z]{2})?")
+
+    fun messageLanguage(value: String): String {
+        val tag = value.trim()
+        if (!languageTag.matches(tag)) throw ValidationException("Expected a Portuguese or English language tag")
+        return when (tag.take(2).lowercase()) {
+            MessageLanguage.ENGLISH -> MessageLanguage.ENGLISH
+            MessageLanguage.PORTUGUESE.take(2) -> MessageLanguage.PORTUGUESE
+            else -> throw ValidationException("Unsupported message language")
+        }
+    }
 
     fun requireSendAt(epochSeconds: Long) {
         val now = System.currentTimeMillis() / 1_000
@@ -39,6 +52,15 @@ internal object ApiValidator {
         return id.trim()
     }
 
+    fun distinctIds(
+        values: List<String>,
+        label: String,
+    ): List<String> {
+        val ids = values.map { requireNonBlank(it, label) }
+        if (ids.isEmpty() || ids.distinct().size != ids.size) throw ValidationException("$label list must be nonempty and distinct")
+        return ids
+    }
+
     fun requireAtLeastOne(
         items: List<*>,
         name: String,
@@ -66,7 +88,7 @@ internal object ApiValidator {
     }
 
     /**
-     * Validates the API's signer verification/notification coupling rules. A supplied
+     * Validates the API's signer verification/notification coupling rules. A nonempty
      * [notifications] list must hold exactly one method, and `Email`/`Whatsapp` verification must be
      * paired with the same notification channel; `DigitalCertificate` accepts either. Omitting a
      * side leaves it for the API to infer, and omitting both defaults to `Email`.
@@ -78,7 +100,7 @@ internal object ApiValidator {
         if (verification != null && verification !in VerificationMethod.ALL) {
             throw ValidationException("Unsupported verification method: $verification")
         }
-        if (notifications == null) return
+        if (notifications.isNullOrEmpty()) return
         if (notifications.size != 1 || notifications.single() !in NotificationMethod.ALL) {
             throw ValidationException("Exactly one notification method (Email or Whatsapp) is required")
         }

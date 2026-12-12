@@ -215,6 +215,10 @@ data class DocumentDetails(
     @SerializedName("is_signer_access_closed") val isSignerAccessClosed: Boolean? = null,
     @SerializedName("certified_copy") val certifiedCopy: CertifiedCopy? = null,
 ) {
+    /** Team identifier when filed under a team, otherwise null. */
+    @SerializedName("team_id")
+    val teamId: String? = null
+
     /** Returns diagnostics without capability-bearing URLs. */
     override fun toString(): String = "DocumentDetails(id=$id, name=$name, status=$status, urls=***)"
 }

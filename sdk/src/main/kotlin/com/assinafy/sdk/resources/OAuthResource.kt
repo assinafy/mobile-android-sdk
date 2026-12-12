@@ -68,7 +68,7 @@ import kotlin.coroutines.cancellation.CancellationException
  *
  * @param publicHttp Credential-free transport used for the token and revocation endpoints, which
  *   authenticate the client through `client_id`/PKCE rather than an API key.
- * @param http Authenticated transport used for `GET /oauth/userinfo`, which needs the bearer token.
+ * @param http Authenticated transport used for `GET /v1/oauth/userinfo`, which needs the bearer token.
  * @param config Registered application; `null` until one is supplied through
  *   [com.assinafy.sdk.AssinafyClientConfig.oauth].
  * @param baseUrl API prefix, used to derive the resource indicator and the protected-resource
@@ -223,7 +223,7 @@ class OAuthResource internal constructor(
     }
 
     /**
-     * Exchanges an authorization code for tokens with `POST /oauth/token`.
+     * Exchanges an authorization code for tokens with `POST /v1/oauth/token`.
      *
      * Request body (`application/x-www-form-urlencoded`, sent once and never replayed):
      * `grant_type=authorization_code`, `code`, `redirect_uri`, `client_id`, `code_verifier` and
@@ -243,7 +243,7 @@ class OAuthResource internal constructor(
      * only when `openid` was granted. Read [OAuthTokens.scope] rather than assuming the requested
      * set was approved.
      *
-     * Complete form fields for `POST /oauth/token` (shown as JSON for readability; sent as form encoding):
+     * Complete form fields for `POST /v1/oauth/token` (shown as JSON for readability; sent as form encoding):
      * ```json
      * {
      *   "grant_type": "authorization_code",
@@ -284,7 +284,7 @@ class OAuthResource internal constructor(
     }
 
     /**
-     * Renews an access token with `POST /oauth/token` and `grant_type=refresh_token`.
+     * Renews an access token with `POST /v1/oauth/token` and `grant_type=refresh_token`.
      *
      * Request body (`application/x-www-form-urlencoded`, sent once and never replayed):
      * `grant_type=refresh_token`, `refresh_token` and `client_id`. The response has the same shape
@@ -311,7 +311,7 @@ class OAuthResource internal constructor(
      * **30 days**, and every refresh returns a new one with a fresh 30 days: a connection only
      * expires after 30 days without a refresh.
      *
-     * Complete form fields for `POST /oauth/token` (shown as JSON; sent as form encoding):
+     * Complete form fields for `POST /v1/oauth/token` (shown as JSON; sent as form encoding):
      * ```json
      * {
      *   "grant_type": "refresh_token",
@@ -357,7 +357,7 @@ class OAuthResource internal constructor(
     }
 
     /**
-     * Revokes an access or refresh token with `POST /oauth/revoke`.
+     * Revokes an access or refresh token with `POST /v1/oauth/revoke`.
      *
      * Request body (`application/x-www-form-urlencoded`): `token` and `client_id`, plus an optional
      * `token_type_hint` of `access_token` or `refresh_token`. The response has no body.
@@ -367,7 +367,7 @@ class OAuthResource internal constructor(
      * malformed — so the endpoint cannot be used to probe whether a token exists. Only failed client
      * authentication answers `401`.
      *
-     * Complete form fields for `POST /oauth/revoke` (shown as JSON; sent as form encoding):
+     * Complete form fields for `POST /v1/oauth/revoke` (shown as JSON; sent as form encoding):
      * ```json
      * {
      *   "token": "<latest-token>",
@@ -398,14 +398,14 @@ class OAuthResource internal constructor(
     }
 
     /**
-     * Reads OpenID Connect claims with `GET /oauth/userinfo`, using the bearer token this client was
+     * Reads OpenID Connect claims with `GET /v1/oauth/userinfo`, using the bearer token this client was
      * built with.
      *
      * Requires the `openid` scope; `name` additionally requires `profile` and `email` requires
      * `email`. Per OIDC Core §5.3.2 the response is a flat claims object, not this API's envelope:
      * `{"sub":"user-placeholder","name":"Maria Silva","email":"maria@example.com","email_verified":true}`.
      *
-     * Request: `GET /oauth/userinfo`, bearer authentication, no request body.
+     * Request: `GET /v1/oauth/userinfo`, bearer authentication, no request body.
      * Complete flat response body (name/email claims depend on granted scopes):
      * ```json
      * {
@@ -436,7 +436,7 @@ class OAuthResource internal constructor(
      * and read that host's own metadata with [authorizationServerMetadata]. The document is
      * unauthenticated and needs no [OAuthConfig].
      *
-     * Request: `GET {apiOrigin}/.well-known/oauth-protected-resource`; no credentials or body.
+     * Request: `GET /.well-known/oauth-protected-resource`; no credentials or body.
      * Complete flat response body:
      * ```json
      * {
@@ -451,6 +451,8 @@ class OAuthResource internal constructor(
      *     "templates:write",
      *     "account:read",
      *     "webhooks:write",
+     *     "teams:read",
+     *     "teams:write",
      *     "openid",
      *     "profile",
      *     "email"
@@ -496,6 +498,8 @@ class OAuthResource internal constructor(
      *     "templates:write",
      *     "account:read",
      *     "webhooks:write",
+     *     "teams:read",
+     *     "teams:write",
      *     "openid",
      *     "profile",
      *     "email",
@@ -524,7 +528,7 @@ class OAuthResource internal constructor(
      * @param issuer Authorization-server origin; defaults to [OAuthConfig.authorizationServerUrl],
      *   or to the Assinafy issuer when no application is configured.
      * @return Endpoint URLs and capabilities advertised by the issuer.
-     * @throws OAuthException when the document cannot be retrieved.
+     * @throws OAuthException when discovery fails or the returned issuer differs from the requested origin.
      */
     suspend fun authorizationServerMetadata(issuer: String? = null): AuthorizationServerMetadata {
         val origin = (issuer ?: config?.authorizationServerUrl ?: OAuthConfig.DEFAULT_AUTHORIZATION_SERVER).trimEnd('/')
@@ -550,7 +554,11 @@ class OAuthResource internal constructor(
         } else {
             listOf("issuer", "authorization_endpoint", "token_endpoint")
         }
-        return parseResponse(response, type, required)
+        val metadata = parseResponse(response, type, required)
+        if (metadata is AuthorizationServerMetadata && metadata.issuer != url.removeSuffix(AUTHORIZATION_SERVER_METADATA_PATH)) {
+            throw OAuthException(OAuthException.INVALID_RESPONSE, "Unexpected authorization server issuer", response.statusCode)
+        }
+        return metadata
     }
 
     private fun <T> parseResponse(response: HttpRawResponse, type: Class<T>, required: List<String>): T {

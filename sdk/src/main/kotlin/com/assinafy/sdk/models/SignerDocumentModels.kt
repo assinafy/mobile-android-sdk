@@ -33,4 +33,8 @@ data class SignerSelf(
     @SerializedName("is_signature_reusable") val isSignatureReusable: Boolean? = null,
     @SerializedName("government_id") val governmentId: String? = null,
     @SerializedName("verification_method") val verificationMethod: String? = null,
-)
+) {
+    /** Saved message language, or null until one is chosen. */
+    @SerializedName("language")
+    val language: String? = null
+}

@@ -44,7 +44,8 @@ class SignerResource internal constructor(
      * {
      *   "full_name": "Example",
      *   "email": "person@example.com",
-     *   "whatsapp_phone_number": "+15555550100"
+     *   "whatsapp_phone_number": "+15555550100",
+     *   "government_id": "AB123456000195"
      * }
      * ```
      *
@@ -52,12 +53,13 @@ class SignerResource internal constructor(
      * ```json
      * {
      *   "resource": "signer",
+     *   "language": null,
      *   "id": "id-placeholder",
      *   "full_name": "Example",
-     *   "email": null,
-     *   "whatsapp_phone_number": null,
-     *   "government_id": null,
-     *   "has_accepted_terms": true
+     *   "email": "person@example.com",
+     *   "whatsapp_phone_number": "+15555550100",
+     *   "government_id": "AB123456000195",
+     *   "has_accepted_terms": false
      * }
      * ```
      *
@@ -113,6 +115,7 @@ class SignerResource internal constructor(
      * ```json
      * {
      *   "resource": "signer",
+     *   "language": null,
      *   "id": "id-placeholder",
      *   "full_name": "Example",
      *   "email": null,
@@ -154,6 +157,7 @@ class SignerResource internal constructor(
      * [
      *   {
      *     "resource": "signer",
+     *     "language": null,
      *     "id": "id-placeholder",
      *     "full_name": "Example",
      *     "email": null,
@@ -209,6 +213,7 @@ class SignerResource internal constructor(
      * ```json
      * {
      *   "resource": "signer",
+     *   "language": null,
      *   "id": "id-placeholder",
      *   "full_name": "Example",
      *   "email": null,
@@ -291,6 +296,7 @@ class SignerResource internal constructor(
      * [
      *   {
      *     "resource": "signer",
+     *     "language": null,
      *     "id": "id-placeholder",
      *     "full_name": "Example",
      *     "email": null,
@@ -342,6 +348,7 @@ class SignerResource internal constructor(
      * [
      *   {
      *     "resource": "document",
+     *     "team_id": null,
      *     "id": "doc-id",
      *     "account_id": "account-id",
      *     "template_id": null,
@@ -392,6 +399,7 @@ class SignerResource internal constructor(
      * [
      *   {
      *     "resource": "document",
+     *     "team_id": null,
      *     "id": "doc-id",
      *     "account_id": "account-id",
      *     "template_id": null,
@@ -444,6 +452,7 @@ class SignerResource internal constructor(
      * ```json
      * {
      *   "resource": "signer",
+     *   "language": null,
      *   "id": "id-placeholder",
      *   "full_name": "Example",
      *   "email": null,
@@ -473,7 +482,7 @@ class SignerResource internal constructor(
             hasInitial = it.hasInitial,
             isSignatureReusable = it.isSignatureReusable,
             verificationMethod = it.verificationMethod,
-        )
+        ).apply { language = it.language }
     }
 
     /**

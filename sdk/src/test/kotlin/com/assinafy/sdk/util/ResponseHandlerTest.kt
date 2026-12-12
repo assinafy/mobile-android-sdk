@@ -41,7 +41,7 @@ class ResponseHandlerTest {
         val error = runCatching { ResponseHandler.handle(response, TestModel::class.java) }.exceptionOrNull() as ApiException
 
         assertThat(error.challenge!!.isInsufficientScope).isTrue
-        assertThat(error.challenge!!.scope).isEqualTo("documents:write")
+        assertThat(error.challenge.scope).isEqualTo("documents:write")
         assertThat(ApiException.fromResponse(403, null).challenge).isNull()
     }
 

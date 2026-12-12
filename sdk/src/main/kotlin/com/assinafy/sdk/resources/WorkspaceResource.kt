@@ -6,6 +6,8 @@ import com.assinafy.sdk.NotificationEvent
 import com.assinafy.sdk.NotificationSenderType
 import com.assinafy.sdk.exceptions.ValidationException
 import com.assinafy.sdk.http.ApiHttpClient
+import com.assinafy.sdk.models.AccountIdentity
+import com.assinafy.sdk.models.AccountIdentityAddress
 import com.assinafy.sdk.models.AccountTheme
 import com.assinafy.sdk.models.AccountUsage
 import com.assinafy.sdk.models.DocumentStatsGranularity
@@ -15,7 +17,9 @@ import com.assinafy.sdk.models.PaginatedResult
 import com.assinafy.sdk.models.Workspace
 import com.assinafy.sdk.models.WorkspaceListItem
 import com.assinafy.sdk.request.CreateWorkspaceRequest
+import com.assinafy.sdk.request.UpdateAccountIdentityRequest
 import com.assinafy.sdk.request.UpdateWorkspaceRequest
+import com.assinafy.sdk.util.requireValidEmail
 
 /**
  * Workspace (account) management. A "workspace" and an "account" are the same API entity.
@@ -29,6 +33,115 @@ class WorkspaceResource internal constructor(
     http: ApiHttpClient,
     logger: Logger = NoOpLogger,
 ) : BaseResource(http, logger = logger) {
+
+    /**
+     * Reads the workspace identity as its owner with an API key or login token. OAuth apps receive 403.
+     * Before registration all values, including the fields of the address, are null.
+     *
+     * Wire operation: `GET /v1/accounts/{accountId}/customer`.
+     *
+     * Request body: none.
+     *
+     * Response 200 `data`
+     *
+     * ```json
+     * {
+     *   "id": "identity-1",
+     *   "name": "Example",
+     *   "taxpayer_id": "AB123456000195",
+     *   "phone_number": "11999990000",
+     *   "email": "owner@example.com",
+     *   "municipal_inscription": "123",
+     *   "state_inscription": "ISENTO",
+     *   "company": "Example Ltda",
+     *   "address": {
+     *     "line1": "Rua Exemplo",
+     *     "line2": "Sala 2",
+     *     "house_number": "12",
+     *     "neighborhood": "Centro",
+     *     "city": "São Paulo",
+     *     "state": "SP",
+     *     "postal_code": "01000-000"
+     *   },
+     *   "created_at": "2026-01-01T00:00:00Z",
+     *   "updated_at": "2026-01-02T00:00:00Z"
+     * }
+     * ```
+     */
+    suspend fun getIdentity(accountId: String): AccountIdentity =
+        call("Failed to read workspace identity", AccountIdentity::class.java) {
+            http.get("/accounts/${pathSegment(accountId(accountId))}/customer")
+        }
+
+    /**
+     * Saves identity as the owner with an API key or login token. OAuth apps receive 403.
+     * The first save needs name, taxpayer ID, phone, email and address with line1, house number, neighborhood and postal code.
+     * Later saves accept partial changes. The service validates first-save requirements.
+     *
+     * Wire operation: `PUT /v1/accounts/{accountId}/customer`.
+     *
+     * Request body
+     *
+     * ```json
+     * {
+     *   "name": "Example",
+     *   "taxpayer_id": "AB123456000195",
+     *   "phone_number": "11999990000",
+     *   "email": "owner@example.com",
+     *   "municipal_inscription": "123",
+     *   "state_inscription": "ISENTO",
+     *   "company": "Example Ltda",
+     *   "address": {
+     *     "line1": "Rua Exemplo",
+     *     "line2": "Sala 2",
+     *     "house_number": "12",
+     *     "neighborhood": "Centro",
+     *     "city": "São Paulo",
+     *     "state": "SP",
+     *     "postal_code": "01000-000"
+     *   }
+     * }
+     * ```
+     *
+     * Response 200 `data`
+     *
+     * ```json
+     * {
+     *   "id": "identity-1",
+     *   "name": "Example",
+     *   "taxpayer_id": "AB123456000195",
+     *   "phone_number": "11999990000",
+     *   "email": "owner@example.com",
+     *   "municipal_inscription": "123",
+     *   "state_inscription": "ISENTO",
+     *   "company": "Example Ltda",
+     *   "address": {
+     *     "line1": "Rua Exemplo",
+     *     "line2": "Sala 2",
+     *     "house_number": "12",
+     *     "neighborhood": "Centro",
+     *     "city": "São Paulo",
+     *     "state": "SP",
+     *     "postal_code": "01000-000"
+     *   },
+     *   "created_at": "2026-01-01T00:00:00Z",
+     *   "updated_at": "2026-01-02T00:00:00Z"
+     * }
+     * ```
+     */
+    suspend fun updateIdentity(accountId: String, request: UpdateAccountIdentityRequest): AccountIdentity {
+        val email = request.email?.let { requireValidEmail(it) }
+        request.name?.let { requireId(it, "Name") }
+        request.taxpayerId?.let { requireId(it, "Taxpayer ID") }
+        request.phoneNumber?.let { requireId(it, "Phone number") }
+        if (request == UpdateAccountIdentityRequest() || request.address == AccountIdentityAddress()) {
+            throw ValidationException("Specify identity fields to update")
+        }
+        val body = toJson(request.copy(email = email))
+        return call("Failed to update workspace identity", AccountIdentity::class.java) {
+            http.put("/accounts/${pathSegment(accountId(accountId))}/customer", body)
+        }
+    }
 
     /**
      * Creates a workspace (`POST /accounts`).
@@ -498,6 +611,8 @@ class WorkspaceResource internal constructor(
      * ```json
      * {
      *   "plan": "Pro",
+     *   "type": "plan",
+     *   "features": [{"id":"feature-1","code":"Embed","name":"Embedded signing"}],
      *   "documents_renewal_date": "2026-12-01",
      *   "balances": {
      *     "documents": {

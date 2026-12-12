@@ -546,6 +546,17 @@ class OAuthResourceTest {
     }
 
     @Test
+    fun `discovery rejects a different issuer`() {
+        val mock = MockApiHttpClient()
+        val data = """{"issuer":"https://other.example.test","authorization_endpoint":"https://other.example.test/auth","token_endpoint":"https://other.example.test/token"}"""
+        mock.enqueue(HttpRawResponse(200, data, emptyMap()))
+        assertThatThrownBy { runBlocking { resource(mock).authorizationServerMetadata() } }
+            .isInstanceOf(OAuthException::class.java)
+            .hasMessageContaining("issuer")
+        assertThat(mock.callCount()).isOne()
+    }
+
+    @Test
     fun `discovery works without a registered application`() = runTest {
         val mock = MockApiHttpClient()
         mock.enqueue(HttpRawResponse(200, """{"resource":"https://api.assinafy.com.br"}""", emptyMap()))

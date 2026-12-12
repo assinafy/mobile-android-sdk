@@ -52,6 +52,15 @@ interface ApiHttpClient {
         contentType: String,
     ): HttpRawResponse
 
+    /** Uploads a document directly into [teamId]. A transport without team support must fail before uploading. */
+    suspend fun postTeamDocument(
+        path: String,
+        fileName: String,
+        fileData: ByteArray,
+        contentType: String,
+        teamId: String,
+    ): HttpRawResponse = throw UnsupportedOperationException("Transport does not support team uploads")
+
     /** PUT [path] with an optional JSON [jsonBody] (a null value sends an empty body). */
     suspend fun put(path: String, jsonBody: String? = null): HttpRawResponse
 

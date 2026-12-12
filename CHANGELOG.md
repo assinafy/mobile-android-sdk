@@ -2,6 +2,25 @@
 
 All notable changes to the Assinafy Android SDK will be documented in this file.
 
+## [2.14.0] - 2026-12-12
+
+### Added
+
+- Manage teams, membership, visibility and credential access. File documents at upload or template creation and move documents and envelopes between teams.
+- Read and update workspace identity and read subscription type and features.
+- Set a signer’s language, read saved language preferences and request localized API messages.
+- Identify email and WhatsApp delivery failures with `NotificationErrorCode`.
+
+### Changed
+
+- Build with Kotlin 2.5.0 on JDK 25 LTS.
+
+### Fixed
+
+- Accept an empty notification list when the API infers a signer’s channel.
+- Reject OAuth discovery responses whose issuer differs from the requested authorization server.
+- Trim template role and signer identifiers before sending them.
+
 ## [2.13.0] - 2026-12-08
 
 ### Added

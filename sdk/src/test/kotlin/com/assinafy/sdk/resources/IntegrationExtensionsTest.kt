@@ -58,9 +58,11 @@ class IntegrationExtensionsTest {
     fun `usage and notification policies preserve unlimited balances and partial updates`() = runTest {
         val mock = MockApiHttpClient()
         val resource = WorkspaceResource(mock)
-        mock.enqueue(response("""{"plan":"Example","documents_renewal_date":"2026-12-01","balances":{"credits":{"balance":0.45,"limit":null,"spent":1.50},"documents":{"balance":null,"limit":null,"spent":2}}}"""))
+        mock.enqueue(response("""{"plan":"Example","type":"custom_contract","features":[{"id":"f","code":"Teams","name":"Teams"}],"documents_renewal_date":"2026-12-01","balances":{"credits":{"balance":0.45,"limit":null,"spent":1.50},"documents":{"balance":null,"limit":null,"spent":2}}}"""))
         val usage = resource.getUsage("account")
         check(mock, "GET", "/accounts/account/usage")
+        assertThat(usage.type).isEqualTo(com.assinafy.sdk.SubscriptionType.CUSTOM_CONTRACT)
+        assertThat(usage.features!!.single().code).isEqualTo("Teams")
         assertThat(usage.balances!!.credits!!.balance).isEqualByComparingTo(BigDecimal("0.45"))
         assertThat(usage.balances.documents!!.balance).isNull()
         val event = NotificationEvent.ALL.first()

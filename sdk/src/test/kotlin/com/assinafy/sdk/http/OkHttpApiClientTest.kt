@@ -1,5 +1,7 @@
 package com.assinafy.sdk.http
 
+import com.assinafy.sdk.AssinafyClient
+import com.assinafy.sdk.AssinafyClientConfig
 import com.assinafy.sdk.exceptions.ApiException
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -16,6 +18,30 @@ import java.io.IOException
 import java.util.concurrent.TimeUnit
 
 class OkHttpApiClientTest {
+
+    @Test
+    fun `team upload is atomic and localized signer calls stay credential free`() {
+        MockWebServer().use { server ->
+            server.start()
+            val config = AssinafyClientConfig(apiKey = "key", accountId = "account", baseUrl = server.url("/v1").toString())
+            val client = AssinafyClient.create(config, acceptLanguage = "pt")
+            server.enqueue(envelope("""{"id":"doc","team_id":"team-1","name":"file.pdf","status":"uploaded"}"""))
+            val doc = runBlocking { client.documents.upload("%PDF-1.4".toByteArray(), "file.pdf", teamId = " team-1 ") }
+            assertThat(doc.teamId).isEqualTo("team-1")
+            val upload = server.takeRequest()
+            assertThat(upload.method).isEqualTo("POST")
+            assertThat(upload.headers["Accept-Language"]).isEqualTo("pt-BR")
+            assertThat(upload.headers["X-Api-Key"]).isEqualTo("key")
+            assertThat(upload.body!!.utf8()).contains("name=\"team_id\"", "team-1", "application/pdf", "%PDF-1.4")
+            server.enqueue(envelope("""{"language":"en"}"""))
+            runBlocking { client.signerDocuments.setLanguage("code", "en") }
+            val public = server.takeRequest()
+            assertThat(public.headers["Accept-Language"]).isEqualTo("pt-BR")
+            assertThat(public.headers["X-Api-Key"]).isNull()
+            assertThat(public.headers["Authorization"]).isNull()
+            assertThat(server.requestCount).isEqualTo(2)
+        }
+    }
 
     @Test
     fun `idempotency key is sent once and expired download HTML is rejected`() {

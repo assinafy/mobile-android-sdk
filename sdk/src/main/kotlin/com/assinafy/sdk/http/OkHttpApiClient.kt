@@ -64,8 +64,16 @@ class OkHttpApiClient private constructor(
         apiKey: String?,
         token: String?,
         timeoutMs: Long = SdkConstants.DEFAULT_TIMEOUT_MS,
+    ) : this(baseUrl, apiKey, token, timeoutMs, null)
+
+    internal constructor(
+        baseUrl: String,
+        apiKey: String?,
+        token: String?,
+        timeoutMs: Long,
+        language: String?,
     ) : this(
-        client = buildClient(baseUrl, apiKey, token, timeoutMs),
+        client = buildClient(baseUrl, apiKey, token, timeoutMs, language),
         baseUrl = baseUrl,
     )
 
@@ -113,10 +121,28 @@ class OkHttpApiClient private constructor(
         fileName: String,
         fileData: ByteArray,
         contentType: String,
+    ): HttpRawResponse = uploadFile(path, fieldName, fileName, fileData, contentType, null)
+
+    override suspend fun postTeamDocument(
+        path: String,
+        fileName: String,
+        fileData: ByteArray,
+        contentType: String,
+        teamId: String,
+    ): HttpRawResponse = uploadFile(path, "file", fileName, fileData, contentType, teamId)
+
+    private suspend fun uploadFile(
+        path: String,
+        fieldName: String,
+        fileName: String,
+        fileData: ByteArray,
+        contentType: String,
+        teamId: String?,
     ): HttpRawResponse {
         val form = MultipartBody.Builder()
             .setType(MultipartBody.FORM)
             .addFormDataPart(fieldName, fileName, fileData.toRequestBody(contentType.toMediaType()))
+            .also { if (teamId != null) it.addFormDataPart("team_id", teamId) }
             .build()
         return execute(Request.Builder().url(url(path)).post(form).build())
     }
@@ -283,7 +309,7 @@ class OkHttpApiClient private constructor(
             return (parsed.toString().trimEnd('/') + "/").toHttpUrl()
         }
 
-        private fun buildClient(baseUrl: String, apiKey: String?, token: String?, timeoutMs: Long): OkHttpClient {
+        private fun buildClient(baseUrl: String, apiKey: String?, token: String?, timeoutMs: Long, language: String?): OkHttpClient {
             val origin = parseBaseUrl(baseUrl)
             require(apiKey.isNullOrBlank() || token.isNullOrBlank()) {
                 "Provide either an API key or a token, not both"
@@ -309,6 +335,7 @@ class OkHttpApiClient private constructor(
                         request.url.host == origin.host &&
                         request.url.port == origin.port
                     if (sameOrigin) {
+                        language?.let { builder.header("Accept-Language", it) }
                         when {
                             !apiKey.isNullOrBlank() -> builder.header("X-Api-Key", apiKey)
                             !token.isNullOrBlank() -> builder.header("Authorization", "Bearer $token")

@@ -7,7 +7,7 @@ import com.google.gson.annotations.SerializedName
  *
  * @property event Notification event identifier.
  * @property status Delivery state; see [com.assinafy.sdk.NotificationDeliveryStatus].
- * @property errorCode Provider error code for a failed delivery.
+ * @property errorCode Failure reason from [com.assinafy.sdk.NotificationErrorCode] when available.
  * @property errorMessage Provider error description for a failed delivery.
  * @property sentAt ISO-8601 successful-send time.
  * @property failedAt ISO-8601 failure time.
@@ -75,4 +75,9 @@ data class Signer(
     @SerializedName("resource") val resource: String? = null,
     @SerializedName("identity_verification_status") val identityVerificationStatus: String? = null,
     @SerializedName("signed_at") val signedAt: String? = null,
-)
+) {
+    /** Saved message language, or null until one is chosen. */
+    @SerializedName("language")
+    var language: String? = null
+        internal set
+}

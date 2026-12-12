@@ -38,4 +38,24 @@ data class AccountUsage(
     @SerializedName("plan") val plan: String? = null,
     @SerializedName("documents_renewal_date") val documentsRenewalDate: String? = null,
     @SerializedName("balances") val balances: UsageBalances? = null,
+) {
+    /** Subscription type from [com.assinafy.sdk.SubscriptionType]. */
+    @SerializedName("type")
+    val type: String? = null
+
+    /** Plan features returned with the current balances. */
+    @SerializedName("features")
+    val features: List<SubscriptionFeature>? = null
+}
+
+/**
+ * Feature included in a workspace subscription.
+ * @property id Feature identifier.
+ * @property code Feature code.
+ * @property name Display name.
+ */
+data class SubscriptionFeature(
+    @SerializedName("id") val id: String,
+    @SerializedName("code") val code: String,
+    @SerializedName("name") val name: String,
 )

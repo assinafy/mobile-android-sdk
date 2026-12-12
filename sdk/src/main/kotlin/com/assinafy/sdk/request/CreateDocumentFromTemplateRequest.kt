@@ -35,4 +35,7 @@ data class CreateDocumentFromTemplateRequest(
     @SerializedName("tags") val tags: List<String>? = null,
     @SerializedName("max_total_credits") val maxTotalCredits: BigDecimal? = null,
     @Transient val idempotencyKey: String? = null,
-)
+) {
+    @SerializedName("team_id")
+    internal var teamId: String? = null
+}

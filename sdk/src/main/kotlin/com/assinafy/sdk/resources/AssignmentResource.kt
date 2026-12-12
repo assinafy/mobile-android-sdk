@@ -94,7 +94,7 @@ class AssignmentResource internal constructor(
      * Request body (`application/json`; optional fields may be omitted):
      * ```json
      * {
-     *   "method": "virtual",
+     *   "method": "collect",
      *   "signers": [
      *     {
      *       "id": "id-placeholder",
@@ -112,7 +112,7 @@ class AssignmentResource internal constructor(
      *       "page_id": "example",
      *       "fields": [
      *         {
-     *           "signer_id": "example",
+     *           "signer_id": "id-placeholder",
      *           "field_id": "example",
      *           "display_settings": {
      *             "left": 69,
@@ -129,9 +129,9 @@ class AssignmentResource internal constructor(
      *   ],
      *   "message": "example",
      *   "reminder": "weekly",
-     *   "expires_at": "2026-11-11T12:00:00Z",
+     *   "expires_at": "2027-01-02T12:00:00Z",
      *   "copy_receiver_ids": [
-     *     "example"
+     *     "copy-1"
      *   ],
      *   "max_total_credits": 1.5
      * }
@@ -151,6 +151,7 @@ class AssignmentResource internal constructor(
      *   "signers": [
      *     {
      *       "resource": "signer",
+     *       "language": null,
      *       "id": "id-placeholder",
      *       "full_name": "Example Person",
      *       "email": "person@example.com",
@@ -159,7 +160,7 @@ class AssignmentResource internal constructor(
      *       "has_accepted_terms": false,
      *       "verification_method": "Email",
      *       "notification_methods": [
-     *         "example"
+     *         "Email"
      *       ],
      *       "step": 1,
      *       "notified": true,
@@ -760,14 +761,14 @@ class AssignmentResource internal constructor(
     }
 
     /**
-     * Schedules an assignment without sending or charging now. sendAt is Unix seconds, one hour to 90 days ahead. The server checks expiration is at least two hours later. Requires documents:write. Only one pending send may include a document; the job checks every five minutes. Creation is not retried. A later failure records its reason and notifies the scheduling member (or active owners if the member left).
+     * Schedules an assignment under an active paid plan or contract without sending or charging now. sendAt is Unix seconds, one hour to 90 days ahead. The server checks expiration is at least two hours later. Requires documents:write. Only one pending send may include a document; the job checks every five minutes. Creation is not retried. A later failure records its reason and notifies the scheduling member (or active owners if the member left).
      *
      * Wire operation: `POST /v1/documents/{documentId}/scheduled-sends`.
      *
      * Request body (`application/json`; optional fields may be omitted):
      * ```json
      * {
-     *   "method": "virtual",
+     *   "method": "collect",
      *   "signers": [
      *     {
      *       "id": "example",
@@ -804,7 +805,7 @@ class AssignmentResource internal constructor(
      *   "reminder": "weekly",
      *   "expires_at": "2027-01-02T12:00:00Z",
      *   "copy_receiver_ids": [
-     *     "example"
+     *     "copy-1"
      *   ],
      *   "max_total_credits": 1,
      *   "send_at": 1798804800
@@ -847,7 +848,7 @@ class AssignmentResource internal constructor(
     }
 
     /**
-     * Schedules an envelope without creating it or charging now. sendAt is Unix seconds, one hour to 90 days ahead; document expirations must be at least two hours later. Requires documents:write and the Envelopes feature. Each call creates a separate send: idempotencyKey is unsupported and must be null. The job checks every five minutes; failures retain the reason and notify the scheduling member or active owners.
+     * Schedules an envelope under an active paid plan or contract without creating it or charging now. sendAt is Unix seconds, one hour to 90 days ahead; document expirations must be at least two hours later. Requires documents:write and the Envelopes feature. Each call creates a separate send: idempotencyKey is unsupported and must be null. The job checks every five minutes; failures retain the reason and notify the scheduling member or active owners.
      *
      * Wire operation: `POST /v1/accounts/{accountId}/scheduled-sends`.
      *
@@ -871,7 +872,7 @@ class AssignmentResource internal constructor(
      *   "documents": [
      *     {
      *       "id": "example",
-     *       "method": "virtual",
+     *       "method": "collect",
      *       "entries": [
      *         {
      *           "page_id": "example",
@@ -897,7 +898,7 @@ class AssignmentResource internal constructor(
      *       ],
      *       "expires_at": "2027-01-02T12:00:00Z",
      *       "copy_receiver_ids": [
-     *         "example"
+     *         "copy-1"
      *       ]
      *     }
      *   ],

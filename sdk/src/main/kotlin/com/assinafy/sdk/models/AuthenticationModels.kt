@@ -26,7 +26,11 @@ data class AuthenticatedUser(
     @SerializedName("has_accepted_terms") val hasAcceptedTerms: Boolean,
     @SerializedName("created_at") val createdAt: String,
     @SerializedName("to_be_deleted_at") val toBeDeletedAt: String? = null,
-)
+) {
+    /** Saved message language, or null until one is chosen. */
+    @SerializedName("language")
+    val language: String? = null
+}
 
 /**
  * Account membership returned in `data.accounts[]` by login operations.

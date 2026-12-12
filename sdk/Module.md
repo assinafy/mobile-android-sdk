@@ -16,8 +16,12 @@ authenticator and recovery codes through `authentication`.
 
 For delegated workspace access, register a Public OAuth app and use PKCE. The client validates the
 registered callback, parses flat token responses, refreshes rotating grants and revokes connections.
-Production and sandbox use separate app registrations and credentials. Kotlin 2.4.21 builds Java17
-consumer bytecode; runtime support starts at Android API21.
+Kotlin 2.5.0 builds Java 17 consumer bytecode for Android API 21 and above.
+
+Use `teams` to manage membership and visibility. Pass a team ID during upload or template creation
+to limit access immediately. Workspace owners can maintain their identity and inspect member access.
+A signer can choose a persistent page and email language. The client's optional `acceptLanguage`
+setting affects API messages only.
 
 Identity-document and face verification uses hosted capture after explicit signer consent. The SDK
 starts sessions, reads their state, downloads temporary reviewer evidence and submits account

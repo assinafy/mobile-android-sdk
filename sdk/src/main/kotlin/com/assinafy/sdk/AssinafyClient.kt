@@ -20,11 +20,13 @@ import com.assinafy.sdk.resources.OAuthResource
 import com.assinafy.sdk.resources.SignerDocumentResource
 import com.assinafy.sdk.resources.SignerResource
 import com.assinafy.sdk.resources.TagResource
+import com.assinafy.sdk.resources.TeamResource
 import com.assinafy.sdk.resources.TemplateResource
 import com.assinafy.sdk.resources.UserResource
 import com.assinafy.sdk.resources.WebhookResource
 import com.assinafy.sdk.resources.WorkspaceResource
 import com.assinafy.sdk.support.WebhookVerifier
+import com.assinafy.sdk.util.ApiValidator
 import com.assinafy.sdk.util.requireValidEmail
 import java.net.URI
 
@@ -61,6 +63,7 @@ data class UploadAndRequestSignaturesResult(
  * @property users Authenticated-user profile, statistics, and notification preferences.
  * @property webhooks Webhook subscription and delivery-history operations.
  * @property templates Template read operations.
+ * @property teams Team visibility, membership, filing and member access.
  * @property tags Account tag operations.
  * @property oauth OAuth 2.1 authorization-code flow for acting in another user's workspace.
  * @property webhookVerifier Optional local webhook HMAC verification and payload parsing.
@@ -79,6 +82,7 @@ class AssinafyClient internal constructor(
     val users: UserResource,
     val webhooks: WebhookResource,
     val templates: TemplateResource,
+    val teams: TeamResource,
     val tags: TagResource,
     val oauth: OAuthResource,
     val webhookVerifier: WebhookVerifier,
@@ -197,15 +201,23 @@ class AssinafyClient internal constructor(
          * @throws ValidationException if both credential types are set, the URL is invalid or
          * insecure for credentials, or the timeout is not positive.
          */
-        fun create(config: AssinafyClientConfig): AssinafyClient {
+        fun create(config: AssinafyClientConfig): AssinafyClient = create(config, acceptLanguage = null)
+
+        /**
+         * Creates a client requesting localized API messages with `Accept-Language` on both transports.
+         * Use [MessageLanguage] or a regional variant. Null leaves language selection to Assinafy.
+         * This header does not change anyone's saved notification preference.
+         */
+        fun create(config: AssinafyClientConfig, acceptLanguage: String?): AssinafyClient {
+            val language = acceptLanguage?.let(ApiValidator::messageLanguage)
             // Validate before constructing the HTTP client so an invalid config surfaces as a
             // ValidationException rather than a lower-level OkHttp error (e.g. a negative timeout).
             validateConfig(config)
-            val authenticatedHttp = createHttpClient(config, includeCredentials = true)
+            val authenticatedHttp = createHttpClient(config, language, includeCredentials = true)
             val publicHttp = if (config.apiKey.isNullOrBlank() && config.token.isNullOrBlank()) {
                 authenticatedHttp
             } else {
-                createHttpClient(config, includeCredentials = false)
+                createHttpClient(config, language, includeCredentials = false)
             }
             return create(config, authenticatedHttp, publicHttp)
         }
@@ -239,6 +251,7 @@ class AssinafyClient internal constructor(
                 users = UserResource(httpClient, config.accountId, logger),
                 webhooks = WebhookResource(httpClient, config.accountId, logger),
                 templates = TemplateResource(httpClient, config.accountId, logger),
+                teams = TeamResource(httpClient, config.accountId, logger),
                 tags = TagResource(httpClient, config.accountId, logger),
                 oauth = OAuthResource(publicHttpClient, httpClient, config.oauth, config.baseUrl, logger),
                 webhookVerifier = WebhookVerifier(config.webhookSecret),
@@ -246,11 +259,12 @@ class AssinafyClient internal constructor(
             )
         }
 
-        private fun createHttpClient(config: AssinafyClientConfig, includeCredentials: Boolean): ApiHttpClient = OkHttpApiClient(
+        private fun createHttpClient(config: AssinafyClientConfig, language: String?, includeCredentials: Boolean): ApiHttpClient = OkHttpApiClient(
             config.baseUrl,
             config.apiKey?.trim()?.takeIf { includeCredentials },
             config.token?.trim()?.takeIf { includeCredentials },
             config.timeoutMs,
+            language,
         )
 
         private fun validateConfig(config: AssinafyClientConfig) {

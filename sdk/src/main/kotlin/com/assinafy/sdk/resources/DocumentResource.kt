@@ -42,11 +42,12 @@ import kotlinx.coroutines.withTimeoutOrNull
  * ```json
  * {
  *   "resource": "document",
+ *   "team_id": null,
  *   "id": "identifier-placeholder",
  *   "account_id": "identifier-placeholder",
  *   "template_id": null,
  *   "name": "document.pdf",
- *   "status": "metadata_ready",
+ *   "status": "pending_signature",
  *   "artifacts": {"original": "https://api.assinafy.com.br/v1/documents/doc1/download/original"},
  *   "is_closed": false,
  *   "signing_url": "https://api.assinafy.com.br/v1/sign/doc1",
@@ -77,13 +78,8 @@ class DocumentResource internal constructor(
      * must be a non-empty PDF, DOC, DOCX, or ODT file of at most 25 MB. Office documents are
      * converted to PDF by the service; the resulting PDF accepts at most 2,000 pages.
      *
-     * Request body: `multipart/form-data` with one `file` part. When [metadata] is supplied the
-     * request also carries `name` and a JSON-string `metadata` part, a deployed-service extension
-     * beyond the OpenAPI `file`-only body. Response `data` is the document payload documented on this class, in
-     * `uploaded` or `metadata_processing` status with `assignment` and `pages` not yet populated.
-     *
-     * The current OpenAPI request contains only the `file` part. Supplying [metadata] opts into the
-     * legacy extension that also sends `name` and `metadata` form fields.
+     * The default multipart body contains only `file`. The team overload also sends `team_id`.
+     * The PDF metadata overload adds legacy `name` and `metadata` parts.
      *
      * Wire operation: `POST /v1/accounts/{accountId}/documents`.
      *
@@ -98,6 +94,7 @@ class DocumentResource internal constructor(
      * ```json
      * {
      *   "resource": "document",
+     *   "team_id": null,
      *   "id": "id-placeholder",
      *   "account_id": "account-id-placeholder",
      *   "template_id": null,
@@ -131,6 +128,34 @@ class DocumentResource internal constructor(
         fileName: String,
         metadata: Map<String, Any>? = null,
         accountId: String? = null,
+    ): DocumentUploadResponse = uploadDocument(fileData, fileName, metadata, accountId, null)
+
+    /**
+     * Uploads directly to a team with `POST /v1/accounts/{accountId}/documents`.
+     * The sender must be an owner or belong to the team. No workspace-wide upload is attempted on failure.
+     *
+     * Multipart request
+     * ```json
+     * {"file":"<binary bytes>","team_id":"team-1"}
+     * ```
+     * Response 200 `data`
+     * ```json
+     * {"resource":"document","id":"doc-1","account_id":"account-1","team_id":"team-1","template_id":null,
+     *  "name":"Agreement.pdf","status":"uploaded","artifacts":{},"is_closed":false,"signing_url":null,
+     *  "decline_reason":null,"declined_by":null,"tags":[],"assignment":null,"pages":[],
+     *  "created_at":"2026-01-01T00:00:00Z","updated_at":"2026-01-01T00:00:00Z",
+     *  "verification_code":null,"verification_url":null}
+     * ```
+     */
+    suspend fun upload(fileData: ByteArray, fileName: String, teamId: String, accountId: String? = null): DocumentUploadResponse =
+        uploadDocument(fileData, fileName, null, accountId, requireId(teamId, "Team ID"))
+
+    private suspend fun uploadDocument(
+        fileData: ByteArray,
+        fileName: String,
+        metadata: Map<String, Any>?,
+        accountId: String?,
+        teamId: String?,
     ): DocumentUploadResponse {
         val contentType = validateUpload(fileData, fileName)
         if (metadata != null && contentType != PDF_CONTENT_TYPE) {
@@ -140,7 +165,9 @@ class DocumentResource internal constructor(
         logger.info("Uploading document", mapOf("fileName" to fileName, "size" to fileData.size))
         val document = call("Document upload failed", DocumentUploadResponse::class.java) {
             val path = "/accounts/${pathSegment(id)}/documents"
-            if (metadata == null) {
+            if (teamId != null) {
+                http.postTeamDocument(path, fileName, fileData, contentType, teamId)
+            } else if (metadata == null) {
                 http.postMultipartFile(path, "file", fileName, fileData, contentType)
             } else {
                 http.postMultipart(path, fileName, fileData, fileName, toJson(metadata))
@@ -169,6 +196,7 @@ class DocumentResource internal constructor(
      * [
      *   {
      *     "resource": "document",
+     *     "team_id": null,
      *     "id": "id-placeholder",
      *     "account_id": "account-id-placeholder",
      *     "template_id": null,
@@ -216,6 +244,7 @@ class DocumentResource internal constructor(
      * [
      *   {
      *     "resource": "document",
+     *     "team_id": null,
      *     "id": "id-placeholder",
      *     "account_id": "account-id-placeholder",
      *     "template_id": null,
@@ -268,6 +297,7 @@ class DocumentResource internal constructor(
      * [
      *   {
      *     "resource": "document",
+     *     "team_id": null,
      *     "id": "id-placeholder",
      *     "account_id": "account-id-placeholder",
      *     "template_id": null,
@@ -310,11 +340,12 @@ class DocumentResource internal constructor(
      * ```json
      * {
      *   "resource": "document",
+     *   "team_id": null,
      *   "id": "id-placeholder",
      *   "account_id": "account-id-placeholder",
      *   "template_id": null,
      *   "name": "document.pdf",
-     *   "status": "metadata_ready",
+     *   "status": "pending_signature",
      *   "artifacts": {
      *     "original": "https://example.com/resource"
      *   },
@@ -325,6 +356,7 @@ class DocumentResource internal constructor(
      *   "decline_reason": null,
      *   "declined_by": {
      *     "resource": "signer",
+     *     "language": null,
      *     "id": "id-placeholder",
      *     "full_name": "Example Person",
      *     "email": "person@example.com",
@@ -351,6 +383,7 @@ class DocumentResource internal constructor(
      *     "signers": [
      *       {
      *         "resource": "signer",
+     *         "language": null,
      *         "id": "id-placeholder",
      *         "full_name": "Example Person",
      *         "email": "person@example.com",
@@ -359,7 +392,7 @@ class DocumentResource internal constructor(
      *         "has_accepted_terms": false,
      *         "verification_method": "Email",
      *         "notification_methods": [
-     *           "example"
+     *           "Email"
      *         ],
      *         "step": 1,
      *         "notified": true,
@@ -448,11 +481,12 @@ class DocumentResource internal constructor(
      * ```json
      * {
      *   "resource": "document",
+     *   "team_id": null,
      *   "id": "id-placeholder",
      *   "account_id": "account-id-placeholder",
      *   "template_id": null,
      *   "name": "document.pdf",
-     *   "status": "metadata_ready",
+     *   "status": "pending_signature",
      *   "artifacts": {
      *     "original": "https://example.com/resource"
      *   },
@@ -463,6 +497,7 @@ class DocumentResource internal constructor(
      *   "decline_reason": null,
      *   "declined_by": {
      *     "resource": "signer",
+     *     "language": null,
      *     "id": "id-placeholder",
      *     "full_name": "Example Person",
      *     "email": "person@example.com",
@@ -489,6 +524,7 @@ class DocumentResource internal constructor(
      *     "signers": [
      *       {
      *         "resource": "signer",
+     *         "language": null,
      *         "id": "id-placeholder",
      *         "full_name": "Example Person",
      *         "email": "person@example.com",
@@ -497,7 +533,7 @@ class DocumentResource internal constructor(
      *         "has_accepted_terms": false,
      *         "verification_method": "Email",
      *         "notification_methods": [
-     *           "example"
+     *           "Email"
      *         ],
      *         "step": 1,
      *         "notified": true,
@@ -589,11 +625,12 @@ class DocumentResource internal constructor(
      * ```json
      * {
      *   "resource": "document",
+     *   "team_id": null,
      *   "id": "id-placeholder",
      *   "account_id": "account-id-placeholder",
      *   "template_id": null,
      *   "name": "document.pdf",
-     *   "status": "metadata_ready",
+     *   "status": "pending_signature",
      *   "artifacts": {
      *     "original": "https://example.com/resource"
      *   },
@@ -604,6 +641,7 @@ class DocumentResource internal constructor(
      *   "decline_reason": null,
      *   "declined_by": {
      *     "resource": "signer",
+     *     "language": null,
      *     "id": "id-placeholder",
      *     "full_name": "Example Person",
      *     "email": "person@example.com",
@@ -630,6 +668,7 @@ class DocumentResource internal constructor(
      *     "signers": [
      *       {
      *         "resource": "signer",
+     *         "language": null,
      *         "id": "id-placeholder",
      *         "full_name": "Example Person",
      *         "email": "person@example.com",
@@ -638,7 +677,7 @@ class DocumentResource internal constructor(
      *         "has_accepted_terms": false,
      *         "verification_method": "Email",
      *         "notification_methods": [
-     *           "example"
+     *           "Email"
      *         ],
      *         "step": 1,
      *         "notified": true,
@@ -732,11 +771,12 @@ class DocumentResource internal constructor(
      * ```json
      * {
      *   "resource": "document",
+     *   "team_id": null,
      *   "id": "id-placeholder",
      *   "account_id": "account-id-placeholder",
      *   "template_id": null,
      *   "name": "document.pdf",
-     *   "status": "metadata_ready",
+     *   "status": "pending_signature",
      *   "artifacts": {
      *     "original": "https://example.com/resource"
      *   },
@@ -747,6 +787,7 @@ class DocumentResource internal constructor(
      *   "decline_reason": null,
      *   "declined_by": {
      *     "resource": "signer",
+     *     "language": null,
      *     "id": "id-placeholder",
      *     "full_name": "Example Person",
      *     "email": "person@example.com",
@@ -773,6 +814,7 @@ class DocumentResource internal constructor(
      *     "signers": [
      *       {
      *         "resource": "signer",
+     *         "language": null,
      *         "id": "id-placeholder",
      *         "full_name": "Example Person",
      *         "email": "person@example.com",
@@ -781,7 +823,7 @@ class DocumentResource internal constructor(
      *         "has_accepted_terms": false,
      *         "verification_method": "Email",
      *         "notification_methods": [
-     *           "example"
+     *           "Email"
      *         ],
      *         "step": 1,
      *         "notified": true,
@@ -1044,6 +1086,7 @@ class DocumentResource internal constructor(
      * ```json
      * {
      *   "resource": "document",
+     *   "team_id": null,
      *   "id": "id-placeholder",
      *   "account_id": "account-id-placeholder",
      *   "template_id": null,
@@ -1167,11 +1210,12 @@ class DocumentResource internal constructor(
      * ```json
      * {
      *   "resource": "document",
+     *   "team_id": null,
      *   "id": "id-placeholder",
      *   "account_id": "account-id-placeholder",
      *   "template_id": null,
      *   "name": "document.pdf",
-     *   "status": "metadata_ready",
+     *   "status": "pending_signature",
      *   "artifacts": {
      *     "original": "https://example.com/resource"
      *   },
@@ -1182,6 +1226,7 @@ class DocumentResource internal constructor(
      *   "decline_reason": null,
      *   "declined_by": {
      *     "resource": "signer",
+     *     "language": null,
      *     "id": "id-placeholder",
      *     "full_name": "Example Person",
      *     "email": "person@example.com",
@@ -1208,6 +1253,7 @@ class DocumentResource internal constructor(
      *     "signers": [
      *       {
      *         "resource": "signer",
+     *         "language": null,
      *         "id": "id-placeholder",
      *         "full_name": "Example Person",
      *         "email": "person@example.com",
@@ -1216,7 +1262,7 @@ class DocumentResource internal constructor(
      *         "has_accepted_terms": false,
      *         "verification_method": "Email",
      *         "notification_methods": [
-     *           "example"
+     *           "Email"
      *         ],
      *         "step": 1,
      *         "notified": true,
@@ -1325,7 +1371,7 @@ class DocumentResource internal constructor(
      *       "whatsapp_phone_number": "+5548999999999",
      *       "verification_method": "Email",
      *       "notification_methods": [
-     *         "example"
+     *         "Email"
      *       ],
      *       "embedded": false,
      *       "step": 1
@@ -1339,7 +1385,7 @@ class DocumentResource internal constructor(
      *   ],
      *   "name": "sample-contract-one-page.pdf",
      *   "message": "Message to the signers",
-     *   "expires_at": "2024-07-30T23:59:00Z",
+     *   "expires_at": "2027-01-30T23:59:00Z",
      *   "tags": [
      *     "example"
      *   ],
@@ -1351,125 +1397,32 @@ class DocumentResource internal constructor(
      * ```json
      * {
      *   "resource": "document",
-     *   "id": "id-placeholder",
-     *   "account_id": "account-id-placeholder",
-     *   "template_id": null,
-     *   "name": "document.pdf",
-     *   "status": "metadata_ready",
-     *   "artifacts": {
-     *     "original": "https://example.com/resource"
-     *   },
+     *   "id": "doc-1",
+     *   "account_id": "account-1",
+     *   "team_id": null,
+     *   "template_id": "template-1",
+     *   "name": "sample-contract-one-page.pdf",
+     *   "status": "uploaded",
+     *   "artifacts": {},
      *   "is_closed": false,
-     *   "signing_url": "https://example.com/resource",
-     *   "verification_code": "verification-code-placeholder",
-     *   "verification_url": "https://example.com/resource",
+     *   "signing_url": null,
+     *   "verification_code": null,
+     *   "verification_url": null,
      *   "decline_reason": null,
-     *   "declined_by": {
-     *     "resource": "signer",
-     *     "id": "id-placeholder",
-     *     "full_name": "Example Person",
-     *     "email": "person@example.com",
-     *     "whatsapp_phone_number": "+5548999990000",
-     *     "government_id": "government-id-placeholder",
-     *     "has_accepted_terms": false
-     *   },
+     *   "declined_by": null,
      *   "tags": [
      *     {
-     *       "id": "example",
-     *       "name": "example",
-     *       "color": "ff8800"
+     *       "id": "tag-1",
+     *       "name": "example"
      *     }
      *   ],
-     *   "assignment": {
-     *     "resource": "assignment",
-     *     "id": "id-placeholder",
-     *     "document_id": "document-id-placeholder",
-     *     "created_at": "2026-06-03T03:54:16Z",
-     *     "sender_email": "person@example.com",
-     *     "method": "virtual",
-     *     "expires_at": null,
-     *     "message": "example",
-     *     "signers": [
-     *       {
-     *         "resource": "signer",
-     *         "id": "id-placeholder",
-     *         "full_name": "Example Person",
-     *         "email": "person@example.com",
-     *         "whatsapp_phone_number": "+5548999990000",
-     *         "government_id": "government-id-placeholder",
-     *         "has_accepted_terms": false,
-     *         "verification_method": "Email",
-     *         "notification_methods": [
-     *           "example"
-     *         ],
-     *         "step": 1,
-     *         "notified": true,
-     *         "identity_verification_status": "InReview",
-     *         "completed": true,
-     *         "notification_history": [
-     *           {
-     *             "event": "signature_request",
-     *             "status": "failed",
-     *             "error_code": "MailboxFull",
-     *             "error_message": "A caixa de entrada do destinatário está cheia. Peça ao signatário para liberar espaço ou use outro e-mail.",
-     *             "sent_at": "2026-07-07T12:00:00Z",
-     *             "failed_at": "2026-07-07T12:05:00Z"
-     *           }
-     *         ]
-     *       }
-     *     ],
-     *     "copy_receivers": [
-     *       {}
-     *     ],
-     *     "items": [
-     *       {
-     *         "id": "example",
-     *         "page": {
-     *           "id": "id-placeholder",
-     *           "number": 1,
-     *           "height": 2100,
-     *           "width": 1275,
-     *           "download_url": "https://example.com/resource"
-     *         },
-     *         "signer": {},
-     *         "field": {},
-     *         "display_settings": null,
-     *         "value": null,
-     *         "completed": true
-     *       }
-     *     ],
-     *     "summary": {
-     *       "signer_count": 1,
-     *       "completed_count": 1,
-     *       "signers": [
-     *         {}
-     *       ]
-     *     },
-     *     "signing_urls": [
-     *       {
-     *         "signer_id": "example",
-     *         "url": "https://example.com/resource",
-     *         "embedded": false
-     *       }
-     *     ]
-     *   },
-     *   "pages": [
-     *     {
-     *       "id": "id-placeholder",
-     *       "number": 1,
-     *       "height": 2100,
-     *       "width": 1275,
-     *       "download_url": "https://example.com/resource"
-     *     }
-     *   ],
+     *   "assignment": null,
+     *   "pages": [],
      *   "envelope_id": null,
-     *   "envelope": {
-     *     "id": "id-placeholder",
-     *     "name": "Contrato de prestação de serviços"
-     *   },
-     *   "has_contract": true,
-     *   "created_at": "2026-06-03T03:54:16Z",
-     *   "updated_at": "2026-06-03T03:54:16Z"
+     *   "envelope": null,
+     *   "has_contract": false,
+     *   "created_at": "2026-12-01T10:00:00Z",
+     *   "updated_at": "2026-12-01T10:00:00Z"
      * }
      * ```
      * @param templateId Existing template identifier.
@@ -1489,21 +1442,57 @@ class DocumentResource internal constructor(
         signers: List<TemplateSigner>,
         options: CreateDocumentFromTemplateRequest = CreateDocumentFromTemplateRequest(signers = signers),
         accountId: String? = null,
+    ): DocumentDetails = createFromTemplate(templateId, options.copy(signers = signers), teamId = null, accountId)
+
+    /**
+     * Creates a document directly in [teamId] or, with null, in the workspace.
+     * Wire operation: `POST /v1/accounts/{accountId}/templates/{templateId}/documents`.
+     * Optional `Idempotency-Key` is sent as a header.
+     *
+     * Request body
+     * ```json
+     * {"team_id":"team-1","signers":[{"role_id":"role-1","id":"signer-1","verification_method":"Email",
+     * "notification_methods":["Email"],"step":1,"embedded":false}],"name":"Agreement","message":"Please sign",
+     * "editor_fields":[{"field_id":"field-1","value":"Example"}],"tags":["Legal"],
+     * "expires_at":"2027-01-01T00:00:00Z","max_total_credits":1}
+     * ```
+     * Response 200 `data`
+     * ```json
+     * {"resource":"document","id":"doc-1","account_id":"account-1","team_id":"team-1","template_id":"template-1",
+     *  "name":"Agreement","status":"uploaded","artifacts":{},"is_closed":false,"signing_url":null,"decline_reason":null,
+     *  "declined_by":null,"tags":[{"id":"tag-1","name":"Legal"}],"assignment":null,"pages":[],
+     *  "created_at":"2026-01-01T00:00:00Z","updated_at":"2026-01-01T00:00:00Z",
+     *  "verification_code":null,"verification_url":null}
+     * ```
+     */
+    suspend fun createFromTemplate(
+        templateId: String,
+        options: CreateDocumentFromTemplateRequest,
+        teamId: String?,
+        accountId: String? = null,
     ): DocumentDetails {
+        val signers = options.signers
         val tmplId = requireId(templateId, "Template ID")
         val accId = accountId(accountId)
         ApiValidator.requireCreditCeiling(options.maxTotalCredits)
         ApiValidator.requireIdempotencyKey(options.idempotencyKey)
         ApiValidator.requireAtLeastOne(signers, "template signer")
-        signers.forEach {
-            requireId(it.roleId, "Template role ID")
-            if (it.id != null) requireId(it.id, "Template signer ID") else requireValidEmail(requireId(it.email, "Template signer email"))
-            ApiValidator.requireValidSignerChannels(it.verificationMethod, it.notificationMethods)
-            ApiValidator.requireEmbeddedMethod(it.embedded, it.verificationMethod)
+        val normalized = signers.map { signer ->
+            ApiValidator.requireValidSignerChannels(signer.verificationMethod, signer.notificationMethods)
+            ApiValidator.requireEmbeddedMethod(signer.embedded, signer.verificationMethod)
+            val id = signer.id?.let { requireId(it, "Template signer ID") }
+            if (id == null) requireId(signer.email, "Template signer email")
+            signer.copy(
+                roleId = requireId(signer.roleId, "Template role ID"),
+                id = id,
+                email = signer.email?.let { requireValidEmail(it) },
+            )
         }
         // Role-dependent steps and certificate compatibility are checked by the API using its template.
         logger.info("Creating document from template", mapOf("templateId" to tmplId, "accountId" to accId))
-        val body = toJson(options.copy(signers = signers))
+        val request = options.copy(signers = normalized)
+        request.teamId = teamId?.let { requireId(it, "Team ID") }
+        val body = toJson(request)
         return call("Failed to create document from template", DocumentDetails::class.java) {
             http.postIdempotent("/accounts/${pathSegment(accId)}/templates/${pathSegment(tmplId)}/documents", body, options.idempotencyKey)
         }
@@ -1625,6 +1614,7 @@ class DocumentResource internal constructor(
      * ```json
      * {
      *   "resource": "document",
+     *   "team_id": null,
      *   "id": "id-placeholder",
      *   "account_id": "account-id-placeholder",
      *   "template_id": null,
@@ -1742,11 +1732,12 @@ class DocumentResource internal constructor(
      * ```json
      * {
      *   "resource": "document",
+     *   "team_id": null,
      *   "id": "id-placeholder",
      *   "account_id": "account-id-placeholder",
      *   "template_id": null,
      *   "name": "document.pdf",
-     *   "status": "metadata_ready",
+     *   "status": "pending_signature",
      *   "artifacts": {
      *     "original": "https://example.com/resource"
      *   },
@@ -1757,6 +1748,7 @@ class DocumentResource internal constructor(
      *   "decline_reason": null,
      *   "declined_by": {
      *     "resource": "signer",
+     *     "language": null,
      *     "id": "id-placeholder",
      *     "full_name": "Example Person",
      *     "email": "person@example.com",
@@ -1783,6 +1775,7 @@ class DocumentResource internal constructor(
      *     "signers": [
      *       {
      *         "resource": "signer",
+     *         "language": null,
      *         "id": "id-placeholder",
      *         "full_name": "Example Person",
      *         "email": "person@example.com",
@@ -1791,7 +1784,7 @@ class DocumentResource internal constructor(
      *         "has_accepted_terms": false,
      *         "verification_method": "Email",
      *         "notification_methods": [
-     *           "example"
+     *           "Email"
      *         ],
      *         "step": 1,
      *         "notified": true,
@@ -1887,11 +1880,12 @@ class DocumentResource internal constructor(
      * ```json
      * {
      *   "resource": "document",
+     *   "team_id": null,
      *   "id": "id-placeholder",
      *   "account_id": "account-id-placeholder",
      *   "template_id": null,
      *   "name": "document.pdf",
-     *   "status": "metadata_ready",
+     *   "status": "pending_signature",
      *   "artifacts": {
      *     "original": "https://example.com/resource"
      *   },
@@ -1902,6 +1896,7 @@ class DocumentResource internal constructor(
      *   "decline_reason": null,
      *   "declined_by": {
      *     "resource": "signer",
+     *     "language": null,
      *     "id": "id-placeholder",
      *     "full_name": "Example Person",
      *     "email": "person@example.com",
@@ -1928,6 +1923,7 @@ class DocumentResource internal constructor(
      *     "signers": [
      *       {
      *         "resource": "signer",
+     *         "language": null,
      *         "id": "id-placeholder",
      *         "full_name": "Example Person",
      *         "email": "person@example.com",
@@ -1936,7 +1932,7 @@ class DocumentResource internal constructor(
      *         "has_accepted_terms": false,
      *         "verification_method": "Email",
      *         "notification_methods": [
-     *           "example"
+     *           "Email"
      *         ],
      *         "step": 1,
      *         "notified": true,
@@ -2339,6 +2335,7 @@ class DocumentResource internal constructor(
      * [
      *   {
      *     "resource": "signer",
+     *     "language": null,
      *     "id": "example",
      *     "full_name": "Example Person",
      *     "email": "person@example.com",
@@ -2374,6 +2371,7 @@ class DocumentResource internal constructor(
      * [
      *   {
      *     "resource": "signer",
+     *     "language": null,
      *     "id": "example",
      *     "full_name": "Example Person",
      *     "email": "person@example.com",

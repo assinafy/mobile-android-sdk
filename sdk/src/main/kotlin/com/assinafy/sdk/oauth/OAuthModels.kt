@@ -28,6 +28,12 @@ object OAuthScope {
     /** Create, update and delete templates, their pages, roles, fields and tags. */
     const val TEMPLATES_WRITE = "templates:write"
 
+    /** List workspace teams. */
+    const val TEAMS_READ = "teams:read"
+
+    /** Manage teams, membership and bulk moves as an owner. Excludes credential reach. */
+    const val TEAMS_WRITE = "teams:write"
+
     /** Read the workspace's profile, theme and logo. */
     const val ACCOUNT_READ = "account:read"
 

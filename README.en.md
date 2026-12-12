@@ -7,12 +7,12 @@ Coroutine-first Kotlin client for the [Assinafy API v1](https://api.assinafy.com
 ## Requirements and installation
 
 - Android API 21+, Java 17 consumer bytecode, and TLS 1.2+.
-- SDK build: Kotlin 2.4.21, Gradle 9.9.3, AGP 9.5.3, and JDK 25 LTS.
+- SDK build: Kotlin 2.5.0, Gradle 9.9.3, AGP 9.5.3, and JDK 25 LTS.
 - Runtime dependencies: OkHttp 5, Gson, and kotlinx-coroutines-core.
 
 ```kotlin
 // settings.gradle.kts: google(); mavenCentral()
-dependencies { implementation("com.assinafy:assinafy-android-sdk:2.13.0") }
+dependencies { implementation("com.assinafy:assinafy-android-sdk:2.14.0") }
 ```
 
 The AAR declares `INTERNET` and ships consumer R8 rules. See [API_REFERENCE.md](docs/API_REFERENCE.md) for every operation and payload, [API_COVERAGE.md](docs/API_COVERAGE.md) for the endpoint map, and [TESTING.md](docs/TESTING.md) for test tiers.
@@ -60,6 +60,8 @@ The code expires in 60 seconds. Keep `state` and the verifier only until exchang
 
 For other environments, read `protectedResourceMetadata()` and set `OAuthConfig.authorizationServerUrl` and `resource` to its advertised values; aliases may differ from the API host. Production uses `https://auth.assinafy.com.br`. Login with MFA throws `MfaRequiredException`; finish with `authentication.verifyMfa(...)`.
 
+To restrict access from the first upload, select a team with `backend.teams.list()` and pass `teamId = team.id` to `documents.upload` or `createFromTemplate`. Without a team, the whole workspace can see the document. Use the same team for every document in an envelope. OAuth uses `teams:read` for listing and `teams:write` for owner administration.
+
 ## Complete flow: document to certificate
 
 Run these account operations on a trusted backend or with an authorized OAuth token. Upload accepts PDF, DOC, DOCX, and ODT files up to 25 MB; office formats are converted to PDF.
@@ -71,14 +73,12 @@ val signer = backend.signers.create(
     CreateSignerRequest(
         fullName = "Example Person",
         email = "person@example.com",
-        whatsappPhoneNumber = "+5511999999999",
-        governmentId = "00000000000",
     ),
 )
 val request = CreateAssignmentRequest(
     method = AssignmentMethod.VIRTUAL,
     signers = listOf(SignerReference.over(signer.id, NotificationMethod.EMAIL)),
-).apply { reminder = ReminderFrequency.WEEKLY }
+)
 val estimate = backend.assignments.estimateCost(document.id, request)
 require(estimate.hasSufficientResources != false)
 val assignment = backend.assignments.create(document.id, request)
@@ -94,7 +94,7 @@ For `collect`, use IDs from `document.pages` and `fields.list()` in `entries`; e
 | `IdDocumentFaceMatchBasic` | `Email` or `Whatsapp` | Valid CPF, entitlement, consent, and hosted capture |
 | `DigitalCertificate` | `Email` or `Whatsapp` | CPF/CNPJ, entitlement, `virtual`, signer alone in the step; ICP-Brasil A1/A3 on the hosted page |
 
-Send one method, both, or neither; the API infers the missing side and defaults both to Email. Each signer has exactly one notification channel. `estimateCost` is the source of the final price.
+Send one method, both, or neither; the API infers the missing side and defaults both to Email. An empty list also requests inference. Each signer uses one channel. `estimateCost` is the source of the final price.
 
 The returned Email URL is an invitation-resend page, without document access. Use the `accessCode` from the delivered invitation without logging it. A signer may idempotently disable reminders with `stopReminders(accessCode)`. This example is for Email/Whatsapp; biometric and certificate signing follow the flows below:
 
@@ -121,12 +121,14 @@ val verification = backend.documents.verify(requireNotNull(finalState.verificati
 
 Before completion, `documents.cancel(document.id)` cancels signing while preserving files and history; `documents.delete(id, unassignedOnly = true)` guards deletion of still-unassigned uploads. Prefer webhooks over polling for `DOCUMENT_READY`, failures, signatures, identity, and contracts.
 
+If the plan includes automatic email reminders, set `request.reminder = ReminderFrequency.WEEKLY` before sending. At the signer’s request, call `signerClient.signerDocuments.setLanguage(accessCode, MessageLanguage.ENGLISH)` before verification. This changes their page and future emails in this workspace. To localize API responses alone, use `AssinafyClient.create(config, acceptLanguage = MessageLanguage.ENGLISH)`.
+
 ## Envelopes and embedded signing
 
 To send multiple PDFs together, upload and wait for `metadata_ready` on each, then estimate and create:
 
 ```kotlin
-val envelopeRequest = CreateEnvelopeRequest("Example", listOf(SignerReference.ofId(signer.id)), readyDocumentIds.map { EnvelopeDocumentRequest(it, listOf(signer.id)) }, idempotencyKey = requestId).apply { reminder = ReminderFrequency.WEEKLY }
+val envelopeRequest = CreateEnvelopeRequest("Example", listOf(SignerReference.ofId(signer.id)), readyDocumentIds.map { EnvelopeDocumentRequest(it, listOf(signer.id)) }, idempotencyKey = requestId)
 val envelopeCost = backend.envelopes.estimateCost(envelopeRequest)
 val envelope = backend.envelopes.create(envelopeRequest.copy(maxTotalCredits = BigDecimal(requireNotNull(envelopeCost.totalCredits).toString())).apply { reminder = envelopeRequest.reminder })
 backend.envelopes.activities(envelope.id, ListParams(page = 1, perPage = 20))
@@ -136,13 +138,13 @@ Creation does not guarantee delivery: inspect notification history. Use `get`, `
 
 For embedding, register an HTTPS origin through `embeddedSigning.addOrigin` on your backend and create the assignment signer with `embedded=true` (Email/Whatsapp). Mint `createSession(documentId, assignmentId, signerId)` for each opening; load the URL once within five minutes in an iframe on that origin. Never log or prefetch it. A native app opens this hosted integration page; Assinafy exchanges its token internally.
 
-`workspaces.get(accountId, expandSigningFeatures=true)` exposes plan entitlements; `getUsage` exposes balances. Alert policy and personal push preferences have separate methods unavailable to third-party OAuth. Signer downloads require the code and support only `original`; after signing, read `certifiedCopy` and use `resendCertifiedCopy` for delivery through the original channel.
+`workspaces.get(accountId, expandSigningFeatures=true)` exposes plan entitlements; `getUsage` exposes balances, type and features. Owners can read and save billing details with `workspaces.getIdentity(accountId)` and `updateIdentity(accountId, request)` without OAuth. Alert policy and personal push preferences have separate methods unavailable to third-party OAuth. Signer downloads require the code and support only `original`; after signing, read `certifiedCopy` and use `resendCertifiedCopy` for delivery through the original channel.
 
 ## Scheduled sends and delivery
 
-On hosts exposing scheduled sends, use `assignments.schedule(document.id, request, sendAt)` with Unix seconds one hour to 90 days ahead, or `scheduleEnvelope(envelopeRequest.copy(idempotencyKey = null).apply { reminder = envelopeRequest.reminder }, sendAt)`. Nothing is sent or charged until execution. Follow `listScheduledSends`; `nextAttemptAt` identifies a pending send postponed by the daily limit. Cancel with `cancelScheduledSend`, or execute with `sendScheduledNow`; a refused immediate send remains pending. Expirations must be at least two hours after send time.
+With an active paid plan or contract, use `assignments.schedule(document.id, request, sendAt)` with Unix seconds one hour to 90 days ahead, or `scheduleEnvelope(envelopeRequest.copy(idempotencyKey = null).apply { reminder = envelopeRequest.reminder }, sendAt)`. Nothing is sent or charged until execution. Follow `listScheduledSends`; `nextAttemptAt` identifies a pending send postponed by the daily limit. Cancel with `cancelScheduledSend`, or execute with `sendScheduledNow`; a refused immediate send remains pending. Expirations must be at least two hours after send time.
 
-Set `SignerReference.signAs = SignerCapacity.WITNESS` before creating/scheduling an assignment; read it with `getSignerCapacities`. Use `documents.setWatchers(document.id, contactIds)` for completion emails without access or files, and `assignments.getNotificationHistory(document.id)` for delivery/open times. Estimate an envelope reminder with `envelopes.estimateResendCost` before resending. See [payloads and host availability](docs/API_REFERENCE.md).
+Pass `signAs = SignerCapacity.WITNESS` when constructing `SignerReference` for an immediate or scheduled assignment; read it with `getSignerCapacities`. Use `documents.setWatchers(document.id, contactIds)` for completion emails without access or files, and `assignments.getNotificationHistory(document.id)` for delivery/open times. Estimate an envelope reminder with `envelopes.estimateResendCost` before resending. See [payloads and host availability](docs/API_REFERENCE.md).
 
 ## Webhooks
 
@@ -175,7 +177,7 @@ For amendments, send `parentDocumentId`, `relationType`, and only the delta, the
 
 ## Resources, responses, and errors
 
-`client` exposes `authentication`, `oauth`, `workspaces`, `documents`, `signers`, `signerDocuments`, `assignments`, `templates`, `fields`, `tags`, `contracts`, `envelopes`, `embeddedSigning`, `users`, and `webhooks`. Normal responses unwrap `{status,message,data}`; OAuth uses flat RFC objects. Lists return `PaginatedResult`, with header metadata and the `per-page` query.
+`client` exposes `authentication`, `oauth`, `workspaces`, `teams`, `documents`, `signers`, `signerDocuments`, `assignments`, `templates`, `fields`, `tags`, `contracts`, `envelopes`, `embeddedSigning`, `users`, and `webhooks`. Normal responses unwrap `{status,message,data}`; OAuth uses flat RFC objects. Lists return `PaginatedResult`, with header metadata and the `per-page` query.
 
 - `ValidationException`: input rejected before network I/O.
 - `ApiException`: non-2xx HTTP/envelope response, including data, challenge, and rate limits.
@@ -193,4 +195,4 @@ docker compose build build
 docker compose run --rm build ./gradlew :sdk:assembleRelease :sdk:test :sdk:lintDebug :sdk:ktlintCheck :sdk:dokkaGeneratePublicationHtml :sdk:publishReleasePublicationToMavenLocal :consumer-smoke:assembleRelease -Pversion=0.0.0-ci-SNAPSHOT --no-daemon
 ```
 
-Live tests are opt-in, use the `ASSINAFY_*` variables documented in [TESTING.md](docs/TESTING.md), and should target sandbox with writes disabled by default. The project follows SemVer; see [CHANGELOG.md](CHANGELOG.md).
+Live tests are opt-in, use the `ASSINAFY_*` variables documented in [TESTING.md](docs/TESTING.md), and disable writes by default. The project follows SemVer; see [CHANGELOG.md](CHANGELOG.md).

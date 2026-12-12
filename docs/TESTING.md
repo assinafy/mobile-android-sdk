@@ -3,7 +3,7 @@
 ## Supported build environment
 
 - Gradle Wrapper 9.9.3; use `./gradlew`, not a machine-wide Gradle installation.
-- JDK 25 LTS to run Gradle and Android Gradle Plugin 9.5.3 with built-in Kotlin support and Kotlin compiler 2.4.21.
+- JDK 25 LTS to run Gradle and Android Gradle Plugin 9.5.3 with built-in Kotlin support and Kotlin compiler 2.5.0.
 - Java 17 toolchain and bytecode for the published library.
 - Android SDK platform 37.0 and Build Tools 37.0.0.
 - Android API 21 minimum at runtime. The consuming application owns `targetSdk`.
@@ -55,6 +55,8 @@ specification's published test vector, plus tampering, replay-window and malform
 `MfaTest` covers the two-factor operations and the `MfaRequiredException` raised by login.
 `IdentityVerificationTest` covers consent, credential separation, hosted session states, complete
 account-review evidence, temporary binary downloads, decisions, note limits and biometric templates.
+`TeamResourceTest` covers team visibility, moves, membership, access flags, owner identity and signer language.
+`OkHttpApiClientTest` checks multipart team filing and localized requests on both transports.
 The webhook suite also checks one-time secrets, URL filtering/deletion, invalid base64 and timestamp overflow.
 
 ## Reproducible Docker build
