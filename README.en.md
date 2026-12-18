@@ -7,12 +7,12 @@ Coroutine-first Kotlin client for the [Assinafy API v1](https://api.assinafy.com
 ## Requirements and installation
 
 - Android API 21+, Java 17 consumer bytecode, and TLS 1.2+.
-- SDK build: Kotlin 2.5.0, Gradle 9.9.3, AGP 9.5.3, and JDK 25 LTS.
+- SDK build: Kotlin 2.5.0, Gradle 9.9.4, AGP 9.5.3, and JDK 25 LTS.
 - Runtime dependencies: OkHttp 5, Gson, and kotlinx-coroutines-core.
 
 ```kotlin
 // settings.gradle.kts: google(); mavenCentral()
-dependencies { implementation("com.assinafy:assinafy-android-sdk:2.14.0") }
+dependencies { implementation("com.assinafy:assinafy-android-sdk:2.15.0") }
 ```
 
 The AAR declares `INTERNET` and ships consumer R8 rules. See [API_REFERENCE.md](docs/API_REFERENCE.md) for every operation and payload, [API_COVERAGE.md](docs/API_COVERAGE.md) for the endpoint map, and [TESTING.md](docs/TESTING.md) for test tiers.
@@ -60,7 +60,7 @@ The code expires in 60 seconds. Keep `state` and the verifier only until exchang
 
 For other environments, read `protectedResourceMetadata()` and set `OAuthConfig.authorizationServerUrl` and `resource` to its advertised values; aliases may differ from the API host. Production uses `https://auth.assinafy.com.br`. Login with MFA throws `MfaRequiredException`; finish with `authentication.verifyMfa(...)`.
 
-To restrict access from the first upload, select a team with `backend.teams.list()` and pass `teamId = team.id` to `documents.upload` or `createFromTemplate`. Without a team, the whole workspace can see the document. Use the same team for every document in an envelope. OAuth uses `teams:read` for listing and `teams:write` for owner administration.
+To restrict access from the first upload, select a team with `backend.teams.list()` and pass `teamId = team.id` to `documents.upload` or `createFromTemplate`. Without a team, the whole workspace can see the document. Use the same team for every document in an envelope. OAuth uses `teams:read` for listing and `teams:write` for owner administration. Use `teams.moveTemplate` with `templates:write` to change the team for future sends. A filed template always determines the document team.
 
 ## Complete flow: document to certificate
 
@@ -104,10 +104,11 @@ signerClient.signerDocuments.verifyEmail(accessCode, VerifySignerEmailRequest(ot
 val documentToSign = signerClient.signerDocuments.getCurrent(self.id, accessCode)
 signerClient.signerDocuments.confirmData(documentToSign.id, accessCode, ConfirmSignerDataRequest(email = "person@example.com"))
 signerClient.signerDocuments.acceptTerms(accessCode)
-val assignmentToSign = requireNotNull(signerClient.signerDocuments.getAssignment(accessCode).assignment)
-signerClient.signerDocuments.sign(documentToSign.id, assignmentToSign.id, accessCode, fieldValues)
+val page = signerClient.signerDocuments.getAssignment(accessCode, null, expandEnvelope = true, expandScrollToEnd = true)
+require(page.requireScrollToEnd != true || reachedEnd)
+signerClient.signerDocuments.sign(page.id, requireNotNull(page.assignment).id, accessCode, fieldValues, scrolledToEnd = reachedEnd)
 ```
-
+Set `request.requireScrollToEnd = true` before creation or scheduling to require scrolling. Set `reachedEnd` only from the signer’s actual interaction with this document. For a `choice` field, submit one of its `choices` exactly.
 For biometrics, read `getIdentityVerification(accessCode)`. Only when `canStart == true`, obtain explicit consent, call `startIdentityVerification(accessCode, consent = true)`, and open the hosted URL; never log or store it. Pending/InReview/Approved/Declined/Abandoned sessions cannot be replaced. The account reviews with `assignments.getIdentityVerification`, downloads only the named images for temporary use, and calls `reviewIdentityVerification`; rejection cancels the document.
 
 For `DigitalCertificate`, open the delivered invitation in a compatible browser. Assinafy runs the A1/A3 handshake; the app never receives the private key or calls the browser-extension routes. After every signature and review completes:
@@ -119,7 +120,7 @@ val pdf = backend.documents.download(document.id, DocumentArtifact.CERTIFICATED)
 val verification = backend.documents.verify(requireNotNull(finalState.verificationCode))
 ```
 
-Before completion, `documents.cancel(document.id)` cancels signing while preserving files and history; `documents.delete(id, unassignedOnly = true)` guards deletion of still-unassigned uploads. Prefer webhooks over polling for `DOCUMENT_READY`, failures, signatures, identity, and contracts.
+Before completion, `documents.cancel(document.id)` cancels signing while preserving files and history; `documents.delete(id, unassignedOnly = true)` guards deletion of still-unassigned uploads. Prefer webhooks over polling for `DOCUMENT_READY`, failures, signatures, identity, and contracts. Owners can check `workspaces.getDocumentRetention(accountId)` and permanently exempt a document with `documents.keep(id)`. Restore hidden documents with `workspaces.restoreHiddenDocument(accountId, id)` before erasure, scheduled 30 days after hiding. Disabling retention alone does not restore them.
 
 If the plan includes automatic email reminders, set `request.reminder = ReminderFrequency.WEEKLY` before sending. At the signer’s request, call `signerClient.signerDocuments.setLanguage(accessCode, MessageLanguage.ENGLISH)` before verification. This changes their page and future emails in this workspace. To localize API responses alone, use `AssinafyClient.create(config, acceptLanguage = MessageLanguage.ENGLISH)`.
 

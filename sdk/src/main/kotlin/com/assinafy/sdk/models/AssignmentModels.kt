@@ -141,7 +141,10 @@ data class Assignment(
     @SerializedName("signing_urls") val signingUrls: List<SigningUrl>? = null,
     @SerializedName("document_id") val documentId: String? = null,
     @SerializedName("created_at") val createdAt: String? = null,
-)
+) {
+    // Gson must initialize the empty signer list when signer-scoped projections omit it.
+    private constructor() : this(id = "")
+}
 
 /**
  * Result of resending one signer notification.

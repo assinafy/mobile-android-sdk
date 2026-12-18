@@ -52,6 +52,10 @@ data class AccountIdentity(
     @SerializedName("created_at") val createdAt: String? = null,
     @SerializedName("updated_at") val updatedAt: String? = null,
 ) {
+    /** Resource discriminator when present. */
+    @SerializedName("resource")
+    val resource: String? = null
+
     /** Omits personal and billing information. */
     override fun toString(): String = "AccountIdentity(***)"
 }

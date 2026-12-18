@@ -11,6 +11,7 @@ import com.assinafy.sdk.models.Team
 import com.assinafy.sdk.models.TeamCredentialReach
 import com.assinafy.sdk.models.TeamMembers
 import com.assinafy.sdk.models.TeamMove
+import com.assinafy.sdk.models.Template
 import com.assinafy.sdk.util.ApiValidator
 
 /** Team access, membership and filing. Unfiled documents are visible across the workspace. */
@@ -160,7 +161,8 @@ class TeamResource internal constructor(
      * ```json
      * {
      *   "documents": 2,
-     *   "envelopes": 1
+     *   "envelopes": 1,
+     *   "templates": 1
      * }
      * ```
      */
@@ -440,6 +442,30 @@ class TeamResource internal constructor(
         call("Failed to move envelope", DocumentEnvelope::class.java) {
             val id = pathSegment(requireId(envelopeId, "Envelope ID"))
             http.put("/accounts/${pathSegment(accountId(accountId))}/envelopes/$id/team", destinationBody(teamId))
+        }
+
+    /**
+     * Moves a template and determines the team of future sends. Existing documents stay put.
+     * Requires templates:write. Owners can pass null for workspace visibility. Creators can file in their own teams.
+     *
+     * Wire operation: `PUT /v1/accounts/{accountId}/templates/{templateId}/team`.
+     *
+     * Request body
+     * ```json
+     * {"team_id":"team-2"}
+     * ```
+     *
+     * Response 200 `data`
+     * ```json
+     * {"resource":"template","id":"tpl-1","team_id":"team-2","name":"Agreement","document_name":"Agreement.pdf",
+     *  "message":null,"status":"Ready","pages":[],"roles":[],"tags":[],"default_document_tags":[],
+     *  "created_at":"2026-01-01T00:00:00Z","updated_at":"2026-01-02T00:00:00Z"}
+     * ```
+     */
+    suspend fun moveTemplate(templateId: String, teamId: String?, accountId: String? = null): Template =
+        call("Failed to move template", Template::class.java) {
+            val id = pathSegment(requireId(templateId, "Template ID"))
+            http.put("/accounts/${pathSegment(accountId(accountId))}/templates/$id/team", destinationBody(teamId))
         }
 
     private fun teamsPath(accountId: String?): String = "/accounts/${pathSegment(accountId(accountId))}/teams"

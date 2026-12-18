@@ -32,6 +32,7 @@ internal object AssignmentValidation {
                 request.maxTotalCredits?.let { put("max_total_credits", it) }
                 request.message?.let { put("message", it) }
                 request.expiresAt?.let { put("expires_at", it.trim()) }
+                request.requireScrollToEnd?.let { put("require_scroll_to_end", it) }
                 request.reminder?.let { put("reminder", it) }
                 request.copyReceivers?.let {
                     put(

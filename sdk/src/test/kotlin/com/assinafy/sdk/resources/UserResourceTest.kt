@@ -26,6 +26,9 @@ class UserResourceTest {
         assertThat(result.email).isEqualTo("user@example.com")
         assertThat(result.governmentId).isNull()
         assertThat(result.isEmailVerified).isTrue()
+        assertThat(result.language).isEqualTo("en")
+        assertThat(result.isPasswordSet).isFalse()
+        assertThat(result.isMfaEnabled).isTrue()
     }
 
     @Test
@@ -127,7 +130,7 @@ class UserResourceTest {
         val USER_DATA = """
             {
               "id":"user-1","name":"Example User","email":"user@example.com","telephone":null,
-              "government_id":null,"is_email_verified":true,"has_accepted_terms":true,
+              "language":"en","is_password_set":false,"is_mfa_enabled":true,"government_id":null,"is_email_verified":true,"has_accepted_terms":true,
               "created_at":"2026-01-01T00:00:00Z","to_be_deleted_at":null
             }
         """.trimIndent()

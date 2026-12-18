@@ -19,14 +19,15 @@ class TemplateResourceTest {
         val mock = MockApiHttpClient()
         mock.enqueue(success("""[{"id":"tpl-1","name":"NDA","status":"active","created_at":"2024-01-01"}]"""))
 
-        val result = TemplateResource(mock, "acc").list(ListParams(search = "NDA", perPage = 20, sort = "-updated_at"))
+        val result = TemplateResource(mock, "acc").list(ListParams(search = "NDA", perPage = 20, sort = "-updated_at", status = "Ready", tags = listOf("a", "b"), method = "virtual"))
 
         val call = mock.lastCall()
         assertThat(call.method).isEqualTo("GET")
         assertThat(call.path).isEqualTo("/accounts/acc/templates")
         assertThat(call.queryParams["search"]).isEqualTo("NDA")
         assertThat(call.queryParams["per-page"]).isEqualTo(20)
-        assertThat(call.queryParams).doesNotContainKey("sort")
+        assertThat(call.queryParams).containsEntry("sort", "-updated_at").containsEntry("status", "Ready")
+            .containsEntry("tags", "a,b").doesNotContainKey("method")
         assertThat(result.data).hasSize(1)
         assertThat(result.data[0].name).isEqualTo("NDA")
         assertThat(result.data[0].pages).isNull()

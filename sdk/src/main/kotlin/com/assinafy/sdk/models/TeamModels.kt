@@ -18,7 +18,11 @@ data class Team(
     @SerializedName("member_ids") val memberIds: List<String>,
     @SerializedName("created_at") val createdAt: String? = null,
     @SerializedName("updated_at") val updatedAt: String? = null,
-)
+) {
+    /** Resource discriminator when present. */
+    @SerializedName("resource")
+    val resource: String? = null
+}
 
 /**
  * An integration grant and its team access.
@@ -62,4 +66,8 @@ data class TeamMembers(
 data class TeamMove(
     @SerializedName("documents") val documents: Int,
     @SerializedName("envelopes") val envelopes: Int,
-)
+) {
+    /** Number of templates moved, when reported. */
+    @SerializedName("templates")
+    val templates: Int? = null
+}

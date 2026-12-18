@@ -487,6 +487,10 @@ class SignerDocumentResourceTest {
         val resource = SignerDocumentResource(mock)
         val calls: List<suspend (String) -> Unit> = listOf(
             { resource.self(it) },
+            { resource.details("d", it) },
+            { resource.downloadOriginal("d", it) },
+            { resource.downloadPage("d", "p", it) },
+            { resource.thumbnail("d", it) },
             { resource.getCurrent("s1", it) },
             { resource.getAssignment(it) },
             { resource.sign("d1", "a1", it, emptyList()) },

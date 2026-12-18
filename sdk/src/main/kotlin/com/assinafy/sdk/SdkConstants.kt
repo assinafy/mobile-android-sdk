@@ -347,6 +347,9 @@ object NotificationDeliveryStatus {
 object MfaMethodType {
     /** Authenticator app (RFC 6238 time-based one-time password). */
     const val TOTP = "totp"
+
+    /** Authenticator code as spelled in a login challenge. */
+    const val CHALLENGE_TOTP = "Totp"
 }
 
 /** States of a hosted identity-document verification session. */
@@ -588,13 +591,19 @@ object EnvelopeStatusFilter {
 
 /** Optional document projections. */
 object DocumentExpansion {
+    /** Document search projection. */
+    const val AWAITING_CERTIFICATION = "awaiting_certification"
+
+    /** Signing page projection. */
+    const val REQUIRE_SCROLL_TO_END = "require_scroll_to_end"
+
     /** Workspace-only envelope identifier. */
     const val ENVELOPE_ID = "envelope_id"
 
     /** Envelope identifier and title. */
     const val ENVELOPE = "envelope"
 
-    /** Every workspace document expansion. */
+    /** Expansions supported by document details. */
     val ALL = setOf(ENVELOPE_ID, ENVELOPE)
 }
 
@@ -750,4 +759,37 @@ object SubscriptionType {
 
     /** Enterprise contract. */
     const val CUSTOM_CONTRACT = "custom_contract"
+}
+
+/** Workspace retention periods measured from document completion. */
+object RetentionPeriod {
+    /** Three months. */
+    const val THREE_MONTHS = "P3M"
+
+    /** Six months. */
+    const val SIX_MONTHS = "P6M"
+
+    /** One year. */
+    const val ONE_YEAR = "P12M"
+
+    /** Two years. */
+    const val TWO_YEARS = "P24M"
+
+    /** Five years. */
+    const val FIVE_YEARS = "P60M"
+
+    /** Accepted non-null periods. */
+    val ALL = setOf(THREE_MONTHS, SIX_MONTHS, ONE_YEAR, TWO_YEARS, FIVE_YEARS)
+}
+
+/** Pick-one field definition and display values. */
+object ChoiceField {
+    /** Pick-one field type. */
+    const val TYPE = "choice"
+
+    /** Dropdown list. */
+    const val MENU = "menu"
+
+    /** One button per option. */
+    const val RADIO = "radio"
 }

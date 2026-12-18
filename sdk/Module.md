@@ -20,6 +20,10 @@ Kotlin 2.5.0 builds Java 17 consumer bytecode for Android API 21 and above.
 
 Use `teams` to manage membership and visibility. Pass a team ID during upload or template creation
 to limit access immediately. Workspace owners can maintain their identity and inspect member access.
+Moving a template determines the team for future documents. Owners can require MFA for member
+logins, choose document retention and restore hidden documents before erasure starts.
+Assignments can require scrolling to the end. Report that action only after observing it on the
+signing page. Pick-one fields use the choices stored when the assignment was created.
 A signer can choose a persistent page and email language. The client's optional `acceptLanguage`
 setting affects API messages only.
 

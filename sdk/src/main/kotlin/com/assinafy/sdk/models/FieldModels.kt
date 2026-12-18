@@ -29,7 +29,15 @@ data class FieldDefinition(
     @SerializedName("is_standard") val isStandard: Boolean? = null,
     @SerializedName("is_read_only") val isReadOnly: Boolean? = null,
     @SerializedName("is_visible") val isVisible: Boolean? = null,
-)
+) {
+    /** Distinct pick-one labels, two to twenty options. */
+    @SerializedName("choices")
+    val choices: List<String>? = null
+
+    /** Pick-one display from [com.assinafy.sdk.ChoiceField], menu or radio. */
+    @SerializedName("display")
+    val display: String? = null
+}
 
 /**
  * Supported validation type returned by `GET /field-types`.

@@ -128,6 +128,7 @@ class AssignmentResource internal constructor(
      *     }
      *   ],
      *   "message": "example",
+     *   "require_scroll_to_end": true,
      *   "reminder": "weekly",
      *   "expires_at": "2027-01-02T12:00:00Z",
      *   "copy_receiver_ids": [
@@ -224,7 +225,6 @@ class AssignmentResource internal constructor(
      */
     suspend fun create(documentId: String, request: CreateAssignmentRequest): Assignment {
         val docId = requireId(documentId, "Document ID")
-        ApiValidator.requireAtLeastOne(request.signers, "signer")
         AssignmentValidation.validateRequest(request, estimate = false)
         logger.info("Creating assignment", mapOf("documentId" to docId, "signers" to request.signers.size))
         return call("Failed to create assignment", Assignment::class.java) {
@@ -802,6 +802,7 @@ class AssignmentResource internal constructor(
      *     }
      *   ],
      *   "message": "example",
+     *   "require_scroll_to_end": true,
      *   "reminder": "weekly",
      *   "expires_at": "2027-01-02T12:00:00Z",
      *   "copy_receiver_ids": [

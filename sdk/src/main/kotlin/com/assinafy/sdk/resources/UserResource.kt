@@ -44,6 +44,8 @@ class UserResource internal constructor(
      *   "email": "person@example.com",
      *   "telephone": null,
      *   "government_id": null,
+     *   "is_password_set": true,
+     *   "is_mfa_enabled": true,
      *   "is_email_verified": true,
      *   "language": "en",
      *   "has_accepted_terms": true,
@@ -67,7 +69,11 @@ class UserResource internal constructor(
             hasAcceptedTerms = user.requiredBoolean("has_accepted_terms"),
             createdAt = user.requiredString("created_at"),
             toBeDeletedAt = user["to_be_deleted_at"] as? String,
-        )
+        ).apply {
+            language = user["language"] as? String
+            isMfaEnabled = user["is_mfa_enabled"] as? Boolean
+            isPasswordSet = user["is_password_set"] as? Boolean
+        }
     }
 
     /**
@@ -145,6 +151,8 @@ class UserResource internal constructor(
      *   "ContractRenewalNotice": true,
      *   "ContractExpiring": true,
      *   "ContractExpired": true,
+     *   "PlanLimitNear": true,
+     *   "PlanLimitReached": false,
      *   "ContractRenewed": true
      * }
      * ```
@@ -180,6 +188,8 @@ class UserResource internal constructor(
      *   "ContractRenewalNotice": true,
      *   "ContractExpiring": true,
      *   "ContractExpired": true,
+     *   "PlanLimitNear": true,
+     *   "PlanLimitReached": false,
      *   "ContractRenewed": true
      * }
      * ```
@@ -199,6 +209,8 @@ class UserResource internal constructor(
      *   "ContractRenewalNotice": true,
      *   "ContractExpiring": true,
      *   "ContractExpired": true,
+     *   "PlanLimitNear": true,
+     *   "PlanLimitReached": false,
      *   "ContractRenewed": true
      * }
      * ```

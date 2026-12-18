@@ -45,9 +45,29 @@ class TagResource internal constructor(
      * @param accountId Account override; otherwise the client's default account is used.
      * @return Matching tags.
      */
-    suspend fun list(search: String? = null, accountId: String? = null): List<Tag> {
+    suspend fun list(search: String? = null, accountId: String? = null): List<Tag> =
+        list(expandUsage = false, search, accountId)
+
+    /**
+     * Includes usage and counts when expandUsage is true. Requires visibility across all teams.
+     * Optional search. Sends expand=in_use,documents_count,templates_count,default_for_templates_count.
+     *
+     * Wire operation: `GET /v1/accounts/{accountId}/tags`.
+     *
+     * Request body: none.
+     *
+     * Response 200 `data`
+     * ```json
+     * [{"id":"tag-1","name":"Example","color":null,"created_at":"2026-01-01T00:00:00Z","updated_at":null,
+     *   "in_use":true,"documents_count":1,"templates_count":0,"default_for_templates_count":0}]
+     * ```
+     */
+    suspend fun list(expandUsage: Boolean, search: String? = null, accountId: String? = null): List<Tag> {
         val accId = accountId(accountId)
-        val query = search?.takeIf { it.isNotBlank() }?.let { mapOf("search" to it) } ?: emptyMap()
+        val query = buildMap {
+            search?.takeIf { it.isNotBlank() }?.let { put("search", it) }
+            if (expandUsage) put("expand", "in_use,documents_count,templates_count,default_for_templates_count")
+        }
         val result = callList("Failed to list tags", Tag::class.java) {
             http.get("/accounts/${pathSegment(accId)}/tags", query)
         }

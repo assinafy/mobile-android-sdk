@@ -2,6 +2,23 @@
 
 All notable changes to the Assinafy Android SDK will be documented in this file.
 
+## [2.15.0] - 2026-12-18
+
+### Added
+
+- Manage document retention, list and restore hidden documents, and exempt individual documents from erasure.
+- Move templates between teams and read the team inherited by new documents.
+- Read a signer’s document, original PDF, thumbnail and page images using only their access code.
+- Define pick-one fields, require scrolling before signing, and open a specific document in an envelope.
+- Request signed page images, certification queue state, tag usage counts and the root document of a contract family.
+- Read available login factors, manage workspace MFA requirements and control personal plan-limit email alerts.
+
+### Fixed
+
+- Require a bearer token for OAuth UserInfo and initialize omitted signer lists in restricted document responses.
+- Send template status, tag and sort filters and preserve language and password status in the current profile.
+- Reject duplicate signer emails and blank copy-recipient identifiers before uploading a document.
+
 ## [2.14.0] - 2026-12-12
 
 ### Added

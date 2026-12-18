@@ -72,6 +72,10 @@ data class CreateAssignmentRequest(
     @SerializedName("entries") val entries: List<AssignmentEntry>? = null,
     @SerializedName("max_total_credits") val maxTotalCredits: BigDecimal? = null,
 ) {
+    /** Whether every signer must scroll to the end before signing. Reapply after data-class copy. */
+    @SerializedName("require_scroll_to_end")
+    var requireScrollToEnd: Boolean? = null
+
     /**
      * Optional `daily` or `weekly` automatic email reminders. This property remains outside the
      * primary constructor so applications compiled against an earlier 2.x release keep linking;

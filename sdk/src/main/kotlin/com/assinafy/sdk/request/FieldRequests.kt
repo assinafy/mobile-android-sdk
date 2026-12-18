@@ -15,7 +15,15 @@ data class CreateFieldRequest(
     @SerializedName("type") val type: String,
     @SerializedName("regex") val regex: String? = null,
     @SerializedName("is_required") val isRequired: Boolean? = null,
-)
+) {
+    /** Distinct pick-one labels, two to twenty options. Reapply choices and display after data-class copy. */
+    @SerializedName("choices")
+    var choices: List<String>? = null
+
+    /** Pick-one display from [com.assinafy.sdk.ChoiceField], menu or radio. */
+    @SerializedName("display")
+    var display: String? = null
+}
 
 /**
  * Changes sent to `PUT /accounts/{accountId}/fields/{fieldId}`.
@@ -32,7 +40,15 @@ data class UpdateFieldRequest(
     val regex: String? = null,
     val clearRegex: Boolean = false,
     val isActive: Boolean? = null,
-)
+) {
+    /** Distinct pick-one labels, two to twenty options. Reapply choices and display after data-class copy. */
+    @SerializedName("choices")
+    var choices: List<String>? = null
+
+    /** Pick-one display from [com.assinafy.sdk.ChoiceField], menu or radio. */
+    @SerializedName("display")
+    var display: String? = null
+}
 
 /**
  * Entry in the JSON array sent to `POST /accounts/{accountId}/fields/validate-multiple`.

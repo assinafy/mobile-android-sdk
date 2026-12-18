@@ -2,7 +2,7 @@
 
 ## Supported build environment
 
-- Gradle Wrapper 9.9.3; use `./gradlew`, not a machine-wide Gradle installation.
+- Gradle Wrapper 9.9.4; use `./gradlew`, not a machine-wide Gradle installation.
 - JDK 25 LTS to run Gradle and Android Gradle Plugin 9.5.3 with built-in Kotlin support and Kotlin compiler 2.5.0.
 - Java 17 toolchain and bytecode for the published library.
 - Android SDK platform 37.0 and Build Tools 37.0.0.
@@ -292,7 +292,9 @@ creates an envelope, repeats its idempotency key, updates order, mints an embed 
 email reminder, adds/removes a document, downloads a ZIP, reads activities, cancels and deletes.
 Cleanup targets only that scenario's unique names. A separate test creates, updates and removes its
 own embed origin. Shared hooks, origins and preference settings are left intact by these scenarios.
-Both need `ASSINAFY_LIVE_WRITES=true`; the envelope also needs plan entitlements and allowance.
+Both need `ASSINAFY_LIVE_WRITES=true`. The envelope scenario requires a registered HTTPS embed
+origin for the entire run, the relevant plan features and enough document and signer-email
+allowance for invitations and reminders. The origin test removes its own registration on exit.
 
 With an owner-readable ignored `.env` file, select only these write scenarios explicitly:
 
@@ -311,3 +313,12 @@ and minified consumer compilation do not substitute for those success paths.
 Scheduled-send request tests cover assignment/envelope bodies, pagination, capacity validation and
 conflicts without mutation replay. Delivery tests cover watcher replacement/clearing, notification
 timestamps, envelope reminder pricing, and PNG/JPEG uploads. Use the selected host's own credentials.
+
+## Retention and signing fixtures
+
+`DocumentLifecycleTest` checks explicit null and false values, owner-only routes, hidden-document
+pagination, erasure errors, choice validation, signing declarations and optional projections.
+Use a dedicated eligible workspace for retention changes. A policy update can affect older documents
+and send notices. Restore only a document created for the test. Moving a template changes the
+visibility of future sends, so use a disposable template. Never simulate signer consent or scrolling.
+Use a delivered link with an A1-certified copy to exercise the optional PAdES download.

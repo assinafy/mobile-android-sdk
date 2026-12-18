@@ -29,7 +29,11 @@ data class Workspace(
     @SerializedName("created_at") val createdAt: String? = null,
     @SerializedName("limits") val limits: WorkspaceLimits? = null,
     @SerializedName("signing_features") val signingFeatures: SigningFeatures? = null,
-)
+) {
+    /** Whether members must enable MFA for first-party logins. */
+    @SerializedName("require_mfa")
+    val requireMfa: Boolean? = null
+}
 
 /** List and single-account endpoints return the same account shape. */
 typealias WorkspaceListItem = Workspace
@@ -72,4 +76,8 @@ data class SigningFeatures(
     @SerializedName("WhatsappNotification") val whatsappNotification: Boolean,
     @SerializedName("VerificationBypass") val verificationBypass: Boolean,
     @SerializedName("Embed") val embed: Boolean,
-)
+) {
+    /** Whether this plan supports teams. */
+    @SerializedName("Teams")
+    val teams: Boolean? = null
+}

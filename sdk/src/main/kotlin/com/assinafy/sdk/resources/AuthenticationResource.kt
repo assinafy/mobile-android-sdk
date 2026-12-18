@@ -2,6 +2,7 @@ package com.assinafy.sdk.resources
 
 import com.assinafy.sdk.Logger
 import com.assinafy.sdk.NoOpLogger
+import com.assinafy.sdk.exceptions.AssinafyException
 import com.assinafy.sdk.exceptions.MfaRequiredException
 import com.assinafy.sdk.exceptions.ValidationException
 import com.assinafy.sdk.http.ApiHttpClient
@@ -24,6 +25,7 @@ import com.assinafy.sdk.request.ResetPasswordRequest
 import com.assinafy.sdk.request.SocialLoginRequest
 import com.assinafy.sdk.util.ResponseHandler
 import com.assinafy.sdk.util.requireValidEmail
+import com.google.gson.JsonElement
 import com.google.gson.JsonObject
 
 /**
@@ -64,14 +66,14 @@ class AuthenticationResource internal constructor(
      * ```json
      * {
      *   "access_token": "<redacted-value>",
-     *   "user": {"id": "id-placeholder", "name": "Example", "email": "person@example.com", "telephone": null, "government_id": null, "language": null, "is_email_verified": true, "has_accepted_terms": true, "created_at": "2026-01-01T00:00:00Z", "to_be_deleted_at": null},
-     *   "accounts": [{"id": "id-placeholder", "name": "Example", "roles": ["owner"], "is_delete_allowed": true, "created_at": "2026-01-01T00:00:00Z"}]
+     *   "user": {"id": "id-placeholder", "name": "Example", "email": "person@example.com", "telephone": null, "government_id": null, "language": null, "is_password_set": true, "is_mfa_enabled": true, "is_email_verified": true, "has_accepted_terms": true, "created_at": "2026-01-01T00:00:00Z", "to_be_deleted_at": null},
+     *   "accounts": [{"id": "id-placeholder", "name": "Example", "roles": ["owner"], "require_mfa": false, "is_delete_allowed": true, "created_at": "2026-01-01T00:00:00Z"}]
      * }
      * ```
      *
      * @param request Required email and password payload.
      * @return JWT, authenticated user, and accessible accounts.
-     * When the user has two-factor authentication enabled, `data` carries `{"mfa_token": "..."}`
+     * When the user has two-factor authentication enabled, `data` carries `{"mfa_required":true,"mfa_token":"<redacted-value>","methods":["Totp"]}`
      * instead and the SDK throws [MfaRequiredException]; finish with [verifyMfa].
      *
      * @throws ValidationException when the email is invalid or the password is blank.
@@ -214,8 +216,8 @@ class AuthenticationResource internal constructor(
      * ```json
      * {
      *   "access_token": "<redacted-value>",
-     *   "user": {"id": "id-placeholder", "name": "Example", "email": "person@example.com", "telephone": null, "government_id": null, "language": null, "is_email_verified": true, "has_accepted_terms": true, "created_at": "2026-01-01T00:00:00Z", "to_be_deleted_at": null},
-     *   "accounts": [{"id": "id-placeholder", "name": "Example", "roles": ["owner"], "is_delete_allowed": true, "created_at": "2026-01-01T00:00:00Z"}]
+     *   "user": {"id": "id-placeholder", "name": "Example", "email": "person@example.com", "telephone": null, "government_id": null, "language": null, "is_password_set": true, "is_mfa_enabled": true, "is_email_verified": true, "has_accepted_terms": true, "created_at": "2026-01-01T00:00:00Z", "to_be_deleted_at": null},
+     *   "accounts": [{"id": "id-placeholder", "name": "Example", "roles": ["owner"], "require_mfa": false, "is_delete_allowed": true, "created_at": "2026-01-01T00:00:00Z"}]
      * }
      * ```
      *
@@ -324,8 +326,8 @@ class AuthenticationResource internal constructor(
      * ```json
      * {
      *   "access_token": "<redacted-value>",
-     *   "user": {"id": "id-placeholder", "name": "Example", "email": "person@example.com", "telephone": null, "government_id": null, "language": null, "is_email_verified": true, "has_accepted_terms": true, "created_at": "2026-01-01T00:00:00Z", "to_be_deleted_at": null},
-     *   "accounts": [{"id": "id-placeholder", "name": "Example", "roles": ["owner"], "is_delete_allowed": true, "created_at": "2026-01-01T00:00:00Z"}]
+     *   "user": {"id": "id-placeholder", "name": "Example", "email": "person@example.com", "telephone": null, "government_id": null, "language": null, "is_password_set": true, "is_mfa_enabled": true, "is_email_verified": true, "has_accepted_terms": true, "created_at": "2026-01-01T00:00:00Z", "to_be_deleted_at": null},
+     *   "accounts": [{"id": "id-placeholder", "name": "Example", "roles": ["owner"], "require_mfa": false, "is_delete_allowed": true, "created_at": "2026-01-01T00:00:00Z"}]
      * }
      * ```
      *
@@ -336,7 +338,7 @@ class AuthenticationResource internal constructor(
     suspend fun verifyMfa(request: MfaVerifyRequest): AuthenticationSession {
         requireSecret(request.mfaToken, "MFA token")
         requireSecret(request.code, "MFA code")
-        return call("Two-factor verification failed", AuthenticationSession::class.java) {
+        return session("Two-factor verification failed") {
             publicHttp.post("/authentication/mfa/verify", toJson(request.copy(code = request.code.trim())))
         }
     }
@@ -497,9 +499,28 @@ class AuthenticationResource internal constructor(
 
     private suspend fun session(label: String, request: suspend () -> HttpRawResponse): AuthenticationSession {
         val data = call(label, JsonObject::class.java, request)
-        data.get("mfa_token")?.takeUnless { it.isJsonNull }?.asString?.let { throw MfaRequiredException(it) }
+        val challenge = data.get("mfa_token")?.takeUnless { it.isJsonNull }
+        if (challenge != null || data.get("mfa_required")?.let { it.isJsonPrimitive && it.asBoolean } == true) {
+            val methods = data.get("methods")
+            if (methods != null && !methods.isJsonArray) throw AssinafyException("Invalid MFA methods")
+            throw MfaRequiredException(
+                sessionString(challenge),
+                methods?.asJsonArray?.map(::sessionString).orEmpty(),
+            )
+        }
+        sessionString(data.get("access_token"))
+        if (data.get("user")?.isJsonObject != true || data.get("accounts")?.isJsonArray != true) {
+            throw AssinafyException("Incomplete authentication session")
+        }
         return runCatching { ResponseHandler.fromJson(data, AuthenticationSession::class.java) }
             .getOrElse { throw ResponseHandler.toSdkException(it, label) }
+    }
+
+    private fun sessionString(value: JsonElement?): String {
+        if (value == null || !value.isJsonPrimitive || !value.asJsonPrimitive.isString || value.asString.isBlank()) {
+            throw AssinafyException("Missing or invalid authentication value")
+        }
+        return value.asString
     }
 
     private fun requireReauth(request: MfaReauthRequest) {

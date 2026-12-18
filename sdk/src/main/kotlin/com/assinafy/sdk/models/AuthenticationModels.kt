@@ -29,7 +29,18 @@ data class AuthenticatedUser(
 ) {
     /** Saved message language, or null until one is chosen. */
     @SerializedName("language")
-    val language: String? = null
+    var language: String? = null
+        internal set
+
+    /** Whether the user has two-factor authentication enabled. */
+    @SerializedName("is_mfa_enabled")
+    var isMfaEnabled: Boolean? = null
+        internal set
+
+    /** Whether this user has a password. */
+    @SerializedName("is_password_set")
+    var isPasswordSet: Boolean? = null
+        internal set
 }
 
 /**
@@ -47,7 +58,11 @@ data class AuthenticatedAccount(
     @SerializedName("roles") val roles: List<String>,
     @SerializedName("is_delete_allowed") val isDeleteAllowed: Boolean,
     @SerializedName("created_at") val createdAt: String,
-)
+) {
+    /** Whether members must enable MFA for first-party logins. */
+    @SerializedName("require_mfa")
+    val requireMfa: Boolean? = null
+}
 
 /**
  * Successful `data` payload from `POST /login` and `POST /authentication/social-login`.

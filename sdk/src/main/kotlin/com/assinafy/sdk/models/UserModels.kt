@@ -93,4 +93,12 @@ data class NotificationPreferences(
     @SerializedName("ContractExpiring") val contractExpiring: Boolean? = null,
     @SerializedName("ContractExpired") val contractExpired: Boolean? = null,
     @SerializedName("ContractRenewed") val contractRenewed: Boolean? = null,
-)
+) {
+    /** Monthly free document allowance nearly used up. */
+    @SerializedName("PlanLimitNear")
+    val planLimitNear: Boolean? = null
+
+    /** Monthly free document allowance exhausted. */
+    @SerializedName("PlanLimitReached")
+    val planLimitReached: Boolean? = null
+}

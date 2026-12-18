@@ -52,12 +52,13 @@ class ScheduledSendTest {
     fun `scheduling preserves assignment settings and exact credit ceilings`() =
         runTest {
             val mock = MockApiHttpClient(response(scheduled))
+            assignment.requireScrollToEnd = true
             val result = AssignmentResource(mock, "account").schedule(" doc/id ", assignment, sendAt)
             assertCall(
                 mock,
                 "POST",
                 "/documents/doc%2Fid/scheduled-sends",
-                """{"method":"virtual","signers":[{"id":"signer","sign_as":"Witness"}],"message":"Invitation","max_total_credits":0.50,"send_at":$sendAt}""",
+                """{"method":"virtual","signers":[{"id":"signer","sign_as":"Witness"}],"message":"Invitation","require_scroll_to_end":true,"max_total_credits":0.50,"send_at":$sendAt}""",
             )
             assertThat(result.status).isEqualTo(ScheduledSendStatus.PENDING)
             assertThat(result.documentIds).containsExactly("doc")

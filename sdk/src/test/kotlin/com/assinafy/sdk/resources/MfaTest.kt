@@ -1,5 +1,7 @@
 package com.assinafy.sdk.resources
 
+import com.assinafy.sdk.MfaMethodType
+import com.assinafy.sdk.exceptions.AssinafyException
 import com.assinafy.sdk.exceptions.MfaRequiredException
 import com.assinafy.sdk.exceptions.ValidationException
 import com.assinafy.sdk.helper.MockApiHttpClient
@@ -46,6 +48,21 @@ class MfaTest {
                 assertThat(it.mfaToken).isEqualTo("challenge")
                 assertThat(it.toString()).doesNotContain("challenge")
             }
+    }
+
+    @Test
+    fun `login exposes available factors and refuses incomplete sessions`() {
+        val mock = MockApiHttpClient()
+        val login = LoginRequest("user@example.com", "pw")
+        mock.enqueue(ok("""{"mfa_required":true,"mfa_token":"challenge","methods":["Totp"]}"""))
+        assertThatThrownBy { runBlocking { resource(mock).login(login) } }
+            .isInstanceOfSatisfying(MfaRequiredException::class.java) {
+                assertThat(it.methods).containsExactly(MfaMethodType.CHALLENGE_TOTP)
+            }
+        for (invalid in listOf("""{"mfa_required":true}""", """{"mfa_token":{}}""", """{"access_token":"partial"}""")) {
+            mock.enqueue(ok(invalid))
+            assertThatThrownBy { runBlocking { resource(mock).login(login) } }.isExactlyInstanceOf(AssinafyException::class.java)
+        }
     }
 
     @Test

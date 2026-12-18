@@ -1,5 +1,6 @@
 package com.assinafy.sdk.resources
 
+import com.assinafy.sdk.ChoiceField
 import com.assinafy.sdk.Logger
 import com.assinafy.sdk.NoOpLogger
 import com.assinafy.sdk.exceptions.ValidationException
@@ -38,7 +39,9 @@ class FieldResource internal constructor(
      * ```json
      * {
      *   "name": "Example",
-     *   "type": "text",
+     *   "type": "choice",
+     *   "choices": ["Monthly", "Annual"],
+     *   "display": "radio",
      *   "regex": null,
      *   "is_required": true
      * }
@@ -50,7 +53,9 @@ class FieldResource internal constructor(
      *   "resource": "field",
      *   "id": "id-placeholder",
      *   "name": "Example",
-     *   "type": "text",
+     *   "type": "choice",
+     *   "choices": ["Monthly", "Annual"],
+     *   "display": "radio",
      *   "regex": null,
      *   "is_pre_defined": true,
      *   "is_active": true,
@@ -74,7 +79,13 @@ class FieldResource internal constructor(
         val normalized = request.copy(
             name = requireId(request.name, "Field name"),
             type = requireId(request.type, "Field type"),
-        )
+        ).apply {
+            if (type == ChoiceField.TYPE) {
+                choices = request.choices?.toList() ?: throw ValidationException("A choice field requires options")
+                display = request.display
+                validateChoices(choices, display)
+            }
+        }
         return call("Failed to create field definition", FieldDefinition::class.java) {
             http.post("/accounts/${pathSegment(id)}/fields", toJson(normalized))
         }
@@ -145,7 +156,9 @@ class FieldResource internal constructor(
      *   "resource": "field",
      *   "id": "id-placeholder",
      *   "name": "Example",
-     *   "type": "text",
+     *   "type": "choice",
+     *   "choices": ["Monthly", "Annual"],
+     *   "display": "radio",
      *   "regex": null,
      *   "is_pre_defined": true,
      *   "is_active": true,
@@ -175,7 +188,7 @@ class FieldResource internal constructor(
     /**
      * Updates a definition with `PUT /accounts/{accountId}/fields/{fieldId}`.
      *
-     * Request body is a non-empty subset of `{"name":"New name","regex":null,"is_active":false}`.
+     * Supply at least one change. Choice edits affect options for future assignments. Use menu to reset display.
      * Response `data` is the complete updated [FieldDefinition] shape documented by [create].
      *
      * Wire operation: `PUT /v1/accounts/{accountId}/fields/{fieldId}`.
@@ -184,6 +197,8 @@ class FieldResource internal constructor(
      * ```json
      * {
      *   "name": "Example",
+     *   "choices": ["Monthly", "Annual"],
+     *   "display": "radio",
      *   "regex": null,
      *   "is_active": true
      * }
@@ -195,7 +210,9 @@ class FieldResource internal constructor(
      *   "resource": "field",
      *   "id": "id-placeholder",
      *   "name": "Example",
-     *   "type": "text",
+     *   "type": "choice",
+     *   "choices": ["Monthly", "Annual"],
+     *   "display": "radio",
      *   "regex": null,
      *   "is_pre_defined": true,
      *   "is_active": true,
@@ -229,6 +246,11 @@ class FieldResource internal constructor(
                 request.clearRegex -> put("regex", null)
                 request.regex != null -> put("regex", request.regex)
             }
+            val choices = request.choices?.toList()
+            val display = request.display
+            validateChoices(choices, display)
+            choices?.let { put("choices", it) }
+            display?.let { put("display", it) }
             request.isActive?.let { put("is_active", it) }
         }
         if (body.isEmpty()) throw ValidationException("At least one field change is required")
@@ -288,7 +310,9 @@ class FieldResource internal constructor(
      * Response 200 `data` payload (inside `{status,message,data}`); optional members depend on document state and permissions:
      * ```json
      * {
-     *   "type": "text",
+     *   "type": "choice",
+     *   "choices": ["Monthly", "Annual"],
+     *   "display": "radio",
      *   "success": true,
      *   "error_message": "example"
      * }
@@ -445,5 +469,27 @@ class FieldResource internal constructor(
                 toJsonAllowNulls(normalized),
             )
         }.data
+    }
+
+    private fun validateChoices(choices: List<String>?, display: String?) {
+        if (display != null && display != ChoiceField.MENU && display != ChoiceField.RADIO) {
+            throw ValidationException("Choice display must be menu or radio")
+        }
+        if (choices == null) return
+        if (choices.size !in 2..20 || choices.distinct().size != choices.size) {
+            throw ValidationException("Supply 2 to 20 distinct choices")
+        }
+        val encoder = charset("windows-1252").newEncoder()
+        val markup = Regex("""[<>]|&(?:#[0-9]+|#[xX][0-9a-fA-F]+|[a-zA-Z][a-zA-Z0-9]*);""")
+        if (choices.any {
+                it.length !in 1..100 ||
+                    it != it.trim() ||
+                    it.any(Char::isISOControl) ||
+                    markup.containsMatchIn(it) ||
+                    !encoder.canEncode(it)
+            }
+        ) {
+            throw ValidationException("Choices require 1 to 100 plain Windows-1252 characters without surrounding spaces")
+        }
     }
 }

@@ -35,6 +35,14 @@ data class UpdateNotificationPreferencesRequest(
     @SerializedName("ContractExpired") val contractExpired: Boolean? = null,
     @SerializedName("ContractRenewed") val contractRenewed: Boolean? = null,
 ) {
+    /** Monthly free document allowance nearly used up. */
+    @SerializedName("PlanLimitNear")
+    var planLimitNear: Boolean? = null
+
+    /** Monthly free document allowance exhausted. */
+    @SerializedName("PlanLimitReached")
+    var planLimitReached: Boolean? = null
+
     internal fun hasChanges(): Boolean = listOf(
         documentCompleted,
         signerDeclined,
@@ -49,5 +57,7 @@ data class UpdateNotificationPreferencesRequest(
         contractExpiring,
         contractExpired,
         contractRenewed,
+        planLimitNear,
+        planLimitReached,
     ).any { it != null }
 }

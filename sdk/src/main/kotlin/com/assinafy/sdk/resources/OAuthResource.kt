@@ -68,7 +68,7 @@ import kotlin.coroutines.cancellation.CancellationException
  *
  * @param publicHttp Credential-free transport used for the token and revocation endpoints, which
  *   authenticate the client through `client_id`/PKCE rather than an API key.
- * @param http Authenticated transport used for `GET /v1/oauth/userinfo`, which needs the bearer token.
+ * @param bearerHttp Bearer-only transport used for `GET /v1/oauth/userinfo`, which needs the bearer token.
  * @param config Registered application; `null` until one is supplied through
  *   [com.assinafy.sdk.AssinafyClientConfig.oauth].
  * @param baseUrl API prefix, used to derive the resource indicator and the protected-resource
@@ -77,11 +77,11 @@ import kotlin.coroutines.cancellation.CancellationException
  */
 class OAuthResource internal constructor(
     private val publicHttp: ApiHttpClient,
-    http: ApiHttpClient,
+    private val bearerHttp: ApiHttpClient?,
     private val config: OAuthConfig? = null,
     private val baseUrl: String = SdkConstants.DEFAULT_BASE_URL,
     logger: Logger = NoOpLogger,
-) : BaseResource(http, null, logger) {
+) : BaseResource(publicHttp, null, logger) {
 
     /**
      * Builds a fresh authorization attempt: a new PKCE pair, a new `state`, and the full URL to open.
@@ -420,7 +420,8 @@ class OAuthResource internal constructor(
      * @throws OAuthException when the token is missing, expired, or lacks the `openid` scope.
      */
     suspend fun userInfo(): UserInfo {
-        val response = request("Failed to fetch OAuth userinfo") { http.get(USERINFO_PATH) }
+        val transport = bearerHttp ?: throw OAuthException(OAuthException.INVALID_REQUEST, "UserInfo requires an OAuth access token")
+        val response = request("Failed to fetch OAuth userinfo") { transport.get(USERINFO_PATH) }
         if (response.statusCode !in 200..299) throw response.toOAuthException()
         return parseResponse(response, UserInfo::class.java, listOf("sub"))
     }

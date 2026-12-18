@@ -201,7 +201,7 @@ RFC 6749, OpenID Connect, and RFC 9728 objects, and failures raise `OAuthExcepti
 | `exchangeCode(code, codeVerifier, redirectUri)` | `POST /v1/oauth/token`, form-encoded (`application/x-www-form-urlencoded`) and sent once, with `grant_type=authorization_code`, `code`, `redirect_uri`, `client_id`, `code_verifier`, `resource`. Returns `OAuthTokens`. |
 | `refresh(refreshToken)` | `POST /v1/oauth/token`, form-encoded and sent once, with `grant_type=refresh_token`, `refresh_token`, `client_id`. Returns a new `OAuthTokens`, including a **new** refresh token that retires the old one. A 2xx whose `refresh_token` is missing, blank, or the one sent raises `OAuthException` `invalid_response`. |
 | `revoke(token, tokenTypeHint)` | `POST /v1/oauth/revoke`, form-encoded, with `token`, `client_id` and optional `token_type_hint` of `access_token` or `refresh_token`. Answers `200` for every token outcome; only failed client authentication answers `401`. |
-| `userInfo()` | `GET /v1/oauth/userinfo` using the client's bearer token. Requires the `openid` scope. Returns `UserInfo`. |
+| `userInfo()` | `GET /v1/oauth/userinfo` using the client's bearer token. Requires the `openid` scope. Missing bearer credentials raise `OAuthException` locally. Returns `UserInfo`. |
 | `protectedResourceMetadata()` | `GET /.well-known/oauth-protected-resource`. The origin is derived from the client's base URL, so the document is read from the host root rather than the `/v1` prefix. Returns `ProtectedResourceMetadata`. Needs no `OAuthConfig`. |
 | `authorizationServerMetadata(issuer)` | `GET {issuer}/.well-known/oauth-authorization-server`, served by the authorization server rather than this API. Returns `AuthorizationServerMetadata`. Needs no `OAuthConfig`. |
 
@@ -267,7 +267,7 @@ An Assinafy workspace is an API account. `notification_sender_type` accepts `"Us
 | `create(CreateWorkspaceRequest)` | `POST /v1/accounts` | `{"name":string,"notification_sender_type":string?,"primary_color":string?,"secondary_color":string?}` | `Workspace` |
 | `list()` | `GET /v1/accounts` | none | `PaginatedResult<Workspace>` |
 | `get(accountId)` | `GET /v1/accounts/{accountId}` | none | `Workspace` |
-| `update(accountId, UpdateWorkspaceRequest)` | `PUT /v1/accounts/{accountId}` | Non-empty subset of create fields | `Workspace` |
+| `update(accountId, UpdateWorkspaceRequest)` | `PUT /v1/accounts/{accountId}` | Name, sender type or owner-only `require_mfa` | `Workspace` |
 | `delete(accountId, force)` | `DELETE /v1/accounts/{accountId}` | Optional JSON `{"force":boolean}` | `Unit` |
 | `getTheme(accountId)` | `GET /v1/accounts/{accountId}/theme` | none | `AccountTheme` |
 | `getLogo(accountId)` | `GET /v1/accounts/{accountId}/logo` | none | Raw `ByteArray?`; `null` on 404 |
@@ -288,7 +288,7 @@ and deletes the workspace immediately.
 | `list(ContractListParams, accountId)` | `GET /v1/accounts/{accountId}/contracts` | none; filters in query | `PaginatedResult<DocumentContract>` |
 | `get(documentId, accountId)` | `GET /v1/accounts/{accountId}/documents/{documentId}/contract` | none | `ContractRecord` |
 | `update(documentId, UpdateContractRequest, accountId)` | `PUT /v1/accounts/{accountId}/documents/{documentId}/contract` | Supplied terms/link/delta fields; `clearFields` sends explicit null | `ContractRecord` |
-| `related(documentId, accountId)` | `GET /v1/accounts/{accountId}/documents/{documentId}/contract/related` | none | `DocumentContract` with amendments |
+| `related(documentId, expandDocument, accountId)` | `GET /v1/accounts/{accountId}/documents/{documentId}/contract/related` | Optional `expand=document` | `DocumentContract` with amendments |
 | `renew(documentId, RenewContractRequest, accountId)` | `POST /v1/accounts/{accountId}/documents/{documentId}/contract/renew` | `term`, `end_date`, `value`, `updated_at`; term or end date required | `DocumentContract` |
 | `terminate(documentId, TerminateContractRequest, accountId)` | `POST /v1/accounts/{accountId}/documents/{documentId}/contract/terminate` | Optional `reason`, `updated_at` | `DocumentContract` |
 
@@ -316,13 +316,13 @@ validation entries. Membership, CPF/CNPJ, plan and existing-state rules are enfo
 | `upload(fileData, fileName, metadata, accountId)` | `POST /v1/accounts/{accountId}/documents` | Multipart PDF, DOC, DOCX, or ODT `file`, ≤25 MB. Office files are converted to PDF. Optional compatibility metadata is PDF-only | `DocumentUploadResponse` |
 | `list(ListParams, accountId)` | `GET /v1/accounts/{accountId}/documents` | Optional `status`, `method`, `search`, comma-separated tag IDs in `tags`, `sort`, `page`, `per-page` | `PaginatedResult<DocumentListItem>`; alias of full `DocumentDetails` |
 | `search(query, status, page, perPage, accountId)` | `GET /v1/accounts/{accountId}/documents/search` | Optional `search`, `status`, `page`, `per-page` | `PaginatedResult<DocumentListItem>`; alias of full `DocumentDetails` |
-| `search(ListParams, accountId)` | Same search route | `search`, `status`, `sort`, `page`, `per-page` | `PaginatedResult<DocumentListItem>` |
+| `search(ListParams, accountId)` | Same search route | `search`, `status`, `sort`, `page`, `per-page`, `envelope_id`, optional `expand=awaiting_certification` | `PaginatedResult<DocumentListItem>` |
 | `details(documentId)` | `GET /v1/documents/{documentId}` | none | `DocumentDetails` |
 | `get(documentId)` | Same as `details` | none | `DocumentDetails` |
 | `waitUntilReady(documentId, maxWaitMs, pollIntervalMs)` | Repeats `GET /v1/documents/{documentId}` | Local timing arguments only | First `DocumentDetails` whose status is in `DocumentStatus.READY` |
 | `download(documentId, artifactName)` | `GET /v1/documents/{documentId}/download/{artifactName}` | none | Raw PDF/ZIP `ByteArray` |
-| `thumbnail(documentId)` | `GET /v1/documents/{documentId}/thumbnail` | none | Raw image `ByteArray` |
-| `downloadPage(documentId, pageId)` | `GET /v1/documents/{documentId}/pages/{pageId}/download` | none | Raw page image `ByteArray` |
+| `thumbnail(documentId, certificated)` | `GET /v1/documents/{documentId}/thumbnail` | Optional `artifact=certificated` | Raw image `ByteArray` |
+| `downloadPage(documentId, pageId, certificated)` | `GET /v1/documents/{documentId}/pages/{pageId}/download` | Optional `artifact=certificated` | Raw page image `ByteArray` |
 | `activities(documentId)` | `GET /v1/documents/{documentId}/activities` | none | `List<DocumentActivity>` |
 | `activities(documentId, ListParams)` | Same activity route | `page`, `per-page`, `sort=id` or `-id` | `PaginatedResult<DocumentActivity>` |
 | `cancel(documentId)` | `PUT /v1/documents/{documentId}/cancel` | none; only while awaiting signatures or identity review | `DocumentDetails` with status `rejected_by_user` |
@@ -367,7 +367,7 @@ channel before sending.
 `upload(fileData, fileName, teamId, accountId)` sends `file` and `team_id` together. The standard
 upload sends `file` alone. PDF metadata adds the legacy `name` and `metadata` parts.
 `createFromTemplate(templateId, options, teamId, accountId)` takes signers from the request and
-includes the team in the same JSON body. Both team overloads restrict access from creation.
+includes the team in the same JSON body. A template with a team always files new documents under that team. A conflicting team ID returns 400.
 Unfiled documents are visible across the workspace. An envelope shares its documents’ team.
 The returned `teamId`, saved `language`, and subscription `type` and `features` are response
 properties outside the primary constructors. Kotlin data-class `copy()` does not retain them.
@@ -449,11 +449,15 @@ in a JSON body.
 | `self(accessCode)` | `GET /v1/signers/self?signer-access-code=...` | none | `SignerSelf` |
 | `getIdentityVerification(accessCode)` | `GET /v1/signers/identity-verification?signer-access-code=...` | none | `SignerIdentityVerification` |
 | `startIdentityVerification(accessCode, consent)` | `POST /v1/signers/identity-verification?signer-access-code=...` | `{"consent":true}` after explicit signer consent | `IdentityVerificationSession` |
+| `details(documentId, accessCode)` | `GET /v1/documents/{documentId}` | signer-access-code | `DocumentDetails` with signer-only assignment items |
+| `downloadOriginal(documentId, accessCode)` | `GET /v1/documents/{documentId}/download/original` | signer-access-code | PDF bytes |
+| `thumbnail(documentId, accessCode)` | `GET /v1/documents/{documentId}/thumbnail` | signer-access-code | Image bytes |
+| `downloadPage(documentId, pageId, accessCode)` | `GET /v1/documents/{documentId}/pages/{pageId}/download` | signer-access-code | Image bytes |
 | `getCurrent(signerId, accessCode)` | `GET /v1/signers/{signerId}/document?signer-access-code=...` | none | `DocumentDetails` |
-| `getAssignment(accessCode, hasAcceptedTerms)` | `GET /v1/sign?signer-access-code=...&has_accepted_terms=...` | none | `DocumentDetails` |
-| `sign(documentId, assignmentId, accessCode, entries)` | `POST /v1/documents/{documentId}/assignments/{assignmentId}?signer-access-code=...` | Collect: array of `SignAssignmentItemRequest`; confirmed virtual: exactly `[]` | API result `Map<String,Any>` |
+| `getAssignment(accessCode, hasAcceptedTerms, expandEnvelope, expandScrollToEnd, documentId)` | `GET /v1/sign?signer-access-code=...&has_accepted_terms=...` | Optional `expand=envelope,require_scroll_to_end` and `document_id` | `DocumentDetails` |
+| `sign(documentId, assignmentId, accessCode, entries, scrolledToEnd)` | `POST /v1/documents/{documentId}/assignments/{assignmentId}?signer-access-code=...` | Collect: array of `SignAssignmentItemRequest`; confirmed virtual: exactly `[]` | API result `Map<String,Any>` |
 | `decline(documentId, assignmentId, accessCode, declineReason)` | `PUT /v1/documents/{documentId}/assignments/{assignmentId}/reject?signer-access-code=...` | `{"decline_reason":string}` | `Unit` |
-| `signMultiple(documentIds, accessCode)` | `PUT /v1/signers/documents/sign-multiple?signer-access-code=...` | `{"document_ids":[string,...]}` | `Unit` |
+| `signMultiple(documentIds, accessCode, scrolledToEnd)` | `PUT /v1/signers/documents/sign-multiple?signer-access-code=...` | `{"document_ids":[string,...]}` | `Unit` |
 | `declineMultiple(documentIds, declineReason, accessCode)` | `PUT /v1/signers/documents/decline-multiple?signer-access-code=...` | `{"document_ids":[string,...],"decline_reason":string}` | `Unit` |
 | `verifyEmail(accessCode, VerifySignerEmailRequest)` | `POST /v1/verify?signer-access-code=...` | `{"verification-code":string}` | `Unit` |
 | `confirmData(documentId, accessCode, ConfirmSignerDataRequest)` | `PUT /v1/documents/{documentId}/signers/confirm-data?signer-access-code=...` | `email`, `whatsapp_phone_number`, `has_accepted_terms`; legacy name/ID extensions remain opt-in | `Signer` |
@@ -589,10 +593,10 @@ per signer; use the cost estimate.
 
 | Kotlin function | Exact request | Query/body | Return (`data`) |
 |---|---|---|---|
-| `create(CreateFieldRequest, accountId)` | `POST /v1/accounts/{accountId}/fields` | `{"name":string,"type":string,"regex":string?,"is_required":boolean?}` | `FieldDefinition` |
+| `create(CreateFieldRequest, accountId)` | `POST /v1/accounts/{accountId}/fields` | `{"name":string,"type":string,"regex":string?,"is_required":boolean?,"choices":string[]?,"display":string?}` | `FieldDefinition` |
 | `list(includeInactive, includeStandard, accountId)` | `GET /v1/accounts/{accountId}/fields` | Optional `include_inactive`, `include_standard` | `List<FieldDefinition>` |
 | `get(fieldId, accountId)` | `GET /v1/accounts/{accountId}/fields/{fieldId}` | none | `FieldDefinition` |
-| `update(fieldId, UpdateFieldRequest, accountId)` | `PUT /v1/accounts/{accountId}/fields/{fieldId}` | Non-empty subset `name`, `regex` (including explicit null), `is_active` | `FieldDefinition` |
+| `update(fieldId, UpdateFieldRequest, accountId)` | `PUT /v1/accounts/{accountId}/fields/{fieldId}` | Non-empty subset `name`, `regex` (including explicit null), `is_active`, `choices`, `display` | `FieldDefinition` |
 | `delete(fieldId, accountId)` | `DELETE /v1/accounts/{accountId}/fields/{fieldId}` | none | `Unit` |
 | `validate(fieldId, value, accountId)` | `POST /v1/accounts/{accountId}/fields/{fieldId}/validate` | `{"value":any|null}` | `FieldValidationResult` |
 | `validateMultiple(entries, accountId)` | `POST /v1/accounts/{accountId}/fields/validate-multiple` | `[ {"field_id":string,"value":any|null}, ... ]` | `List<FieldValidationResult>` |
@@ -634,19 +638,22 @@ be combined with a replacement color.
 | `update(tagId, name, color, clearColor, accountId)` | `PUT /v1/accounts/{accountId}/tags/{tagId}` | Non-empty subset `name`, `color`; `clearColor` sends `color:null` | `Tag` |
 | `delete(tagId, force, accountId)` | `DELETE /v1/accounts/{accountId}/tags/{tagId}` | Optional `force=true` query | `Unit` |
 
+Use `ChoiceField.TYPE` for pick-one fields. Supply 2–20 distinct labels of 1–100 Windows-1252
+characters without surrounding spaces, control characters, angle brackets or HTML entities.
+Choose `ChoiceField.MENU` (default) or `ChoiceField.RADIO`. The assignment captures the choices at
+creation. Submit exactly one captured label. Later edits change the labels for future assignments.
+
 ## TemplateResource
 
 | Kotlin function | Exact request | Query/body | Return (`data`) |
 |---|---|---|---|
-| `list(ListParams, accountId)` | `GET /v1/accounts/{accountId}/templates` | Optional `search`, `page`, `per-page`; other `ListParams` fields are not sent | `PaginatedResult<Template>` |
+| `list(ListParams, accountId)` | `GET /v1/accounts/{accountId}/templates` | Optional `search`, `status`, `tags`, `sort`, `page`, `per-page` | `PaginatedResult<Template>` |
 | `get(templateId, accountId)` | `GET /v1/accounts/{accountId}/templates/{templateId}` | none | `Template` |
 
 `get` is an optional service route retained for source compatibility; it is not one of the current
 OpenAPI operations.
-The list method deliberately ignores document-only `status`, `method`, `tags`, and `sort` fields.
-Template status is `uploading` while the upload is in progress, `uploaded` once transferred,
-`processing` while metadata is prepared, `ready` when the template can be used, or `failed` when
-processing fails. Creating a document from a template requires one signer entry for every template
+Filter by one or more statuses (`New`, `Uploading`, `Uploaded`, `Processing`, `Ready`, `Failed`) or tag IDs.
+Sort by `name` or `updated_at`, with an optional minus prefix. Creating a document from a template requires one signer entry for every template
 Signer role; CopyReceiver roles are optional and Editor roles use editor fields only. An entry
 uses an existing `id` or inline `email`, `name` and `whatsapp_phone_number`. Creation returns
 `uploaded` with `assignment: null`; completion produces `pending_signature` / `assignment_created`,
@@ -745,12 +752,12 @@ Enabling signing on update returns a new `secret` once, just as creation does.
 | `SocialLoginRequest` | `provider:"google"`, `token:String`, `has_accepted_terms:Boolean` |
 | `LinkSocialLoginRequest` | `provider:"google"`, `token:String` |
 | `CreateWorkspaceRequest` | `name:String`, `notification_sender_type:String?`; compatibility `primary_color:String?`, `secondary_color:String?` |
-| `UpdateWorkspaceRequest` | `name:String?`, `notification_sender_type:String?`; compatibility `primary_color:String?`, `secondary_color:String?` |
+| `UpdateWorkspaceRequest` | `name:String?`, `notification_sender_type:String?`; compatibility `primary_color:String?`, `secondary_color:String?`, `require_mfa:Boolean?` |
 | `CreateSignerRequest` | `full_name:String`, `email:String?`, `whatsapp_phone_number:String?`, `government_id:String?` (CPF or CNPJ; formatting accepted, normalized by the API); deprecated `cpf:String?` (sent as `government_id` when `governmentId` is null), `metadata:Map?` |
 | `UpdateSignerRequest` | `full_name:String?`, `email:String?`, `whatsapp_phone_number:String?`, `government_id:String?`; deprecated compatibility `cpf:String?` |
 | `ConfirmSignerDataRequest` | `full_name:String?`, `email:String?`, `government_id:String?`; `whatsapp_phone_number:String?`, `has_accepted_terms:Boolean?` confirm contacts and explicit consent |
 | `SignerReference` | `id:String?` (required for creation, omitted for pricing), `verification_method:String?`, `notification_methods:List<String>?` (exactly one: Email or WhatsApp), `step:Int?` |
-| `CreateAssignmentRequest` | `method:String`, `signers:List<SignerReference>`, `message:String?`, mutable `reminder:String?` (`daily` or `weekly`; reapply after `copy()`), `expires_at:String?`, `copy_receiver_ids:List<String>?` (signer IDs), `entries:List<AssignmentEntry>?` |
+| `CreateAssignmentRequest` | `method:String`, `signers:List<SignerReference>`, `message:String?`, mutable `reminder:String?` (`daily` or `weekly`; reapply after `copy()`), `expires_at:String?`, `copy_receiver_ids:List<String>?` (signer IDs), `entries:List<AssignmentEntry>?`, `require_scroll_to_end:Boolean?` |
 | `CreateEnvelopeRequest` | `name:String`, `signers:List<SignerReference>`, `documents:List<EnvelopeDocumentRequest>`, `message:String?`, mutable `reminder:String?` (`daily` or `weekly`; reapply after `copy()`), `maxTotalCredits:BigDecimal?`, `idempotencyKey:String?` |
 | `EnvelopeDocumentRequest` | `id:String`, `signer_ids:List<String>`, `method:String`, `entries:List<AssignmentEntry>?`, `expires_at:String?`, `copy_receiver_ids:List<String>?` |
 | `AssignmentEntry` | `page_id:String`, `fields:List<AssignmentFieldPlacement>`; individual pages may be empty when every collect signer owns a field elsewhere |
@@ -759,13 +766,13 @@ Enabling signing on update returns a new `secret` once, just as creation does.
 | `TemplateSigner` | `role_id:String`, `id:String?` or `email:String?` for creation, `name:String?`, `whatsapp_phone_number:String?`, `verification_method:String?`, `notification_methods:List<String>?` (exactly one when supplied), `step:Int?` |
 | `CreateDocumentFromTemplateRequest` | `signers:List<TemplateSigner>`, `name:String?`, `message:String?`, `expires_at:String?`, `editor_fields:List<TemplateEditorField>?`, `tags:List<String>?` (tag names; missing names are created and merged with template defaults) |
 | `TemplateEditorField` | `field_id:String`, `value:String` |
-| `CreateFieldRequest` | `name:String`, `type:String`, `regex:String?`, `is_required:Boolean?` |
-| `UpdateFieldRequest` | local `name:String?`, `regex:String?`, `clearRegex:Boolean`, `isActive:Boolean?`; serialized as `name`, `regex`, `is_active` |
+| `CreateFieldRequest` | `name:String`, `type:String`, `regex:String?`, `is_required:Boolean?`, `choices:List<String>?, display:String?` |
+| `UpdateFieldRequest` | local `name:String?`, `regex:String?`, `clearRegex:Boolean`, `isActive:Boolean?`; serialized as `name`, `regex`, `is_active`, `choices:List<String>?, display:String?` |
 | `FieldValidationEntry` | `field_id:String`, `value:Any?` |
 | `SignAssignmentItemRequest` | `itemId:String`, `fieldId:String`, `pageId:String`, `value:String` |
 | `VerifySignerEmailRequest` | `verification-code:String` |
 | `DocumentStatsQuery` | query `granularity:DocumentStatsGranularity?` (`monthly` or `daily`), `month:String?` (`YYYY-MM`, required for daily) |
-| `UpdateNotificationPreferencesRequest` | Nullable booleans: `DocumentCompleted`, `SignerDeclined`, `DocumentCancelled`, `DocumentAboutToExpire`, `DocumentExpired`, `DocumentExpirationReset`, `DocumentProcessingFailed`, `TemplateProcessingFailed`, `SignerWhatsappFailed`; optional `Boolean?`: `ContractRenewalNotice`, `ContractExpiring`, `ContractExpired`, `ContractRenewed` |
+| `UpdateNotificationPreferencesRequest` | Nullable booleans: `DocumentCompleted`, `SignerDeclined`, `DocumentCancelled`, `DocumentAboutToExpire`, `DocumentExpired`, `DocumentExpirationReset`, `DocumentProcessingFailed`, `TemplateProcessingFailed`, `SignerWhatsappFailed`; optional `Boolean?`: `ContractRenewalNotice`, `ContractExpiring`, `ContractExpired`, `ContractRenewed`, `PlanLimitNear:Boolean?, PlanLimitReached:Boolean?` |
 | `RegisterWebhookRequest` | `url:String`, `email:String`, `events:List<String>?`, `is_active:Boolean` |
 | `CreateWebhookEndpointRequest` | `url:String`, `email:String`, `events:List<String>` (nonempty), `name:String?`, `is_active:Boolean?`, `signing_enabled:Boolean?` |
 | `UpdateWebhookEndpointRequest` | `url:String?`, `email:String?`, `events:List<String>?`, `name:String?`, `is_active:Boolean?`, `signing_enabled:Boolean?`; only non-null members are sent |
@@ -790,8 +797,8 @@ changing standard requests.
 | Kotlin type | Complete wire fields and Kotlin types |
 |---|---|
 | `AuthenticationSession` | `access_token→accessToken:String`, `user:AuthenticatedUser`, `accounts:List<AuthenticatedAccount>` |
-| `AuthenticatedUser` | `id:String`, `name:String`, `email:String`, `telephone:String?`, `government_id→governmentId:String?`, `is_email_verified→isEmailVerified:Boolean`, `has_accepted_terms→hasAcceptedTerms:Boolean`, `created_at→createdAt:String`, `to_be_deleted_at→toBeDeletedAt:String?` |
-| `AuthenticatedAccount` | `id:String`, `name:String`, `roles:List<String>`, `is_delete_allowed→isDeleteAllowed:Boolean`, `created_at→createdAt:String` |
+| `AuthenticatedUser` | `id:String`, `name:String`, `email:String`, `telephone:String?`, `government_id→governmentId:String?`, `is_email_verified→isEmailVerified:Boolean`, `has_accepted_terms→hasAcceptedTerms:Boolean`, `created_at→createdAt:String`, `to_be_deleted_at→toBeDeletedAt:String?`, `is_mfa_enabled→isMfaEnabled:Boolean?, is_password_set→isPasswordSet:Boolean?`, `language:String?` |
+| `AuthenticatedAccount` | `id:String`, `name:String`, `roles:List<String>`, `is_delete_allowed→isDeleteAllowed:Boolean`, `created_at→createdAt:String`, `require_mfa→requireMfa:Boolean?` |
 | `AuthenticationEmailResponse` | `email:String` |
 | `ApiKeyResponse` | `api_key→apiKey:String?` |
 | `MfaStatus` | `methods:List<MfaMethod>`, `recovery_codes_remaining→recoveryCodesRemaining:Int` |
@@ -799,7 +806,7 @@ changing standard requests.
 | `TotpEnrollment` | `id:String`, `secret:String`, `provisioning_uri→provisioningUri:String`; `toString()` redacts the secret and URI |
 | `MfaRecoveryCodes` | `recovery_codes→recoveryCodes:List<String>`; `toString()` redacts the codes |
 | `MfaRemoval` | `is_mfa_enabled→isMfaEnabled:Boolean` |
-| `Workspace` / `WorkspaceListItem` | `resource:String?`, `id:String`, `name:String`, `primary_color→primaryColor:String?`, `secondary_color→secondaryColor:String?`, `notification_sender_type→notificationSenderType:String?`, `is_delete_allowed→isDeleteAllowed:Boolean?`, `roles:List<String>?`, `created_at→createdAt:String?` |
+| `Workspace` / `WorkspaceListItem` | `resource:String?`, `id:String`, `name:String`, `primary_color→primaryColor:String?`, `secondary_color→secondaryColor:String?`, `notification_sender_type→notificationSenderType:String?`, `is_delete_allowed→isDeleteAllowed:Boolean?`, `roles:List<String>?`, `created_at→createdAt:String?`, `require_mfa→requireMfa:Boolean?, limits:WorkspaceLimits?, signing_features→signingFeatures:SigningFeatures?` |
 | `AccountTheme` | `account_name→accountName:String?`, `primary_color→primaryColor:String?`, `secondary_color→secondaryColor:String?`, `logo:String?` |
 
 ### Documents, assignments, and signers
@@ -809,10 +816,10 @@ changing standard requests.
 | `DocumentArtifacts` | `original:String?`, `thumbnail:String?`, `certificated:String?`, `certificate-page→certificatePage:String?`, `bundle:String?`, `pades:String?` |
 | `DocumentPage` | `id:String`, `number:Int?`, `height:Int?`, `width:Int?`, `download_url→downloadUrl:String?` |
 | `DocumentListItem` / `DocumentUploadResponse` | 2.0 Kotlin aliases of `DocumentDetails`; recompile 1.x consumers because the distinct JVM classes were removed, and handle nullable projection fields |
-| `DocumentDetails` | `resource:String?`, `id:String`, `account_id→accountId:String?`, `team_id→teamId:String?`, `template_id→templateId:String?`, `name:String`, `status:String`, `assignment:Assignment?`, deployed response `download_url→downloadUrl:String?` and `download_final_url→downloadFinalUrl:String?`, `signing_url→signingUrl:String?`, `artifacts:DocumentArtifacts?`, `tags:List<Tag>?`, `pages:List<DocumentPage>?`, `created_at→createdAt:String?`, `updated_at→updatedAt:String?`, `is_closed→isClosed:Boolean?`, `decline_reason→declineReason:String?`, `declined_by→declinedBy:Signer?`, deployed response `activities:List<DocumentActivity>?` |
+| `DocumentDetails` | `resource:String?`, `id:String`, `account_id→accountId:String?`, `team_id→teamId:String?`, `template_id→templateId:String?`, `name:String`, `status:String`, `assignment:Assignment?`, deployed response `download_url→downloadUrl:String?` and `download_final_url→downloadFinalUrl:String?`, `signing_url→signingUrl:String?`, `artifacts:DocumentArtifacts?`, `tags:List<Tag>?`, `pages:List<DocumentPage>?`, `created_at→createdAt:String?`, `updated_at→updatedAt:String?`, `is_closed→isClosed:Boolean?`, `decline_reason→declineReason:String?`, `declined_by→declinedBy:Signer?`, deployed response `activities:List<DocumentActivity>?`, `awaiting_certification→awaitingCertification:Boolean?, is_readable→isReadable:Boolean?, require_scroll_to_end→requireScrollToEnd:Boolean?` |
 | `PublicDocumentInfo` | `id:String`, `name:String`, `resource:String?`, `account_id→accountId:String?`, `team_id→teamId:String?`, `template_id→templateId:String?`, `status:String?`, `artifacts:DocumentArtifacts?`, `is_closed→isClosed:Boolean?`, `signing_url→signingUrl:String?`, `decline_reason→declineReason:String?`, `declined_by→declinedBy:Signer?`, `tags:List<Tag>?`, `assignment:Assignment?`, `pages:List<DocumentPage>?`, `created_at→createdAt:String?`, `updated_at→updatedAt:String?`; deployed responses `page_count→pageCount:Number?`, `created_by→createdBy:String?` |
 | `DocumentActivity` | `id:Long`, `event:String`, `message:String?`, deployed-widened `payload:Any?` (the frozen schema declares an object), `origin:Map<String,Any>?`, `created_at→createdAt:String?` |
-| `DocumentVerification` | `hash:String`, `id:String?`, `status:String?`, `page_count→pageCount:String?`, `signer_count→signerCount:String?`, `completed_count→completedCount:Int?`, `completed_at→completedAt:String?`, `verified_at→verifiedAt:String`, `is_valid→isValid:Boolean`, `message:String`, `agreement_code→agreementCode:String?` |
+| `DocumentVerification` | `hash:String`, `id:String?`, `status:String?`, `page_count→pageCount:String?`, `signer_count→signerCount:String?`, `completed_count→completedCount:Int?`, `completed_at→completedAt:String?`, `verified_at→verifiedAt:String`, `is_valid→isValid:Boolean`, `message:String`, `agreement_code→agreementCode:String?`, `erased_at→erasedAt:String?`, `certificated_at→certificatedAt:String?` |
 | `DocumentStatusInfo` | `code:String`, `deletable:Boolean?` |
 | `SigningProgress` | Local `signed:Int`, `total:Int`, `pending:Int`, `percentage:Double` |
 | `Assignment` | `resource:String?`, `id:String`, `sender_email→senderEmail:String?`, `method:String?`, `expires_at→expiresAt:String?`, compatibility `expiration:String?`, `message:String?`, `signers:List<Signer>`, `copy_receivers→copyReceivers:List<Signer>?`, `items:List<AssignmentItem>?`, `summary:AssignmentSummary?`, `signing_urls→signingUrls:List<SigningUrl>?` |
@@ -841,11 +848,11 @@ because their JSON shapes vary by assignment and field type.
 | `ContractRecord` | Sealed interface: `documentId:String`, `status:String`, `updatedAt:String?`; implemented by DocumentContract or DocumentContractAmendment |
 | `CostEstimate` | `documents:Int?`, `credits:Double?`, `needs_extra_document→needsExtraDocument:Boolean?`, `extra_document_cost→extraDocumentCost:Double?`, `total_credits→totalCredits:Double?`, `breakdown:List<CostEstimateBreakdownItem>`, `document_balance→documentBalance:Double?`, `credit_balance→creditBalance:Double?`, `has_sufficient_resources→hasSufficientResources:Boolean?`, `blocking_reason→blockingReason:String?`, `message:String?`; resend-cost fields `total→legacyTotal:Double?`, `has_sufficient_credits→legacyHasSufficientCredits:Boolean?` |
 | `CostEstimateBreakdownItem` | `code:String`, `name:String`, `cost:Double`, `quantity:Int?`, `unit_cost→unitCost:Double?` |
-| `FieldDefinition` | `resource:String?`, `id:String`, `name:String`, `type:String`, `regex:String?`, `is_pre_defined→isPreDefined:Boolean?`, `is_active→isActive:Boolean`, `is_required→isRequired:Boolean?`, `is_standard→isStandard:Boolean?`, `is_read_only→isReadOnly:Boolean?`, `is_visible→isVisible:Boolean?` |
+| `FieldDefinition` | `resource:String?`, `id:String`, `name:String`, `type:String`, `regex:String?`, `is_pre_defined→isPreDefined:Boolean?`, `is_active→isActive:Boolean`, `is_required→isRequired:Boolean?`, `is_standard→isStandard:Boolean?`, `is_read_only→isReadOnly:Boolean?`, `is_visible→isVisible:Boolean?`, `choices:List<String>?, display:String?` |
 | `FieldType` | `type:String`, `name:String` |
 | `FieldValidationResult` | `field_id→fieldId:String?`, `type:String?`, `success:Boolean`, `error_message→errorMessage:String` |
-| `Tag` | `resource:String?`, `id:String`, `name:String`, `color:String?`, `created_at→createdAt:String?`, `updated_at→updatedAt:String?` |
-| `Template` / `TemplateListItem` | `resource:String?`, `id:String`, `name:String`, `document_name→documentName:String?`, `message:String?`, `status:String`, deployed response `account_id→accountId:String?`, `pages:List<TemplatePage>?`, `roles:List<TemplateRole>?`, `tags:List<Tag>?`, `default_document_tags→defaultDocumentTags:List<Tag>?`, `created_at→createdAt:String`, `updated_at→updatedAt:String?` |
+| `Tag` | `resource:String?`, `id:String`, `name:String`, `color:String?`, `created_at→createdAt:String?`, `updated_at→updatedAt:String?`, `in_use:Boolean?, documents_count:Int?, templates_count:Int?, default_for_templates_count:Int?` |
+| `Template` / `TemplateListItem` | `resource:String?`, `id:String`, `name:String`, `document_name→documentName:String?`, `message:String?`, `status:String`, deployed response `account_id→accountId:String?`, `pages:List<TemplatePage>?`, `roles:List<TemplateRole>?`, `tags:List<Tag>?`, `default_document_tags→defaultDocumentTags:List<Tag>?`, `created_at→createdAt:String`, `updated_at→updatedAt:String?`, `team_id→teamId:String?` |
 | `TemplateRole` | `id:String`, `name:String`, `assignment_type→assignmentType:String?`, `created_at→createdAt:String?`, `updated_at→updatedAt:String?` |
 | `TemplatePage` | `id:String`, `number:Int?`, `height:Int?`, `width:Int?`, `download_url→downloadUrl:String?`, `fields:List<TemplateFieldPlacement>?` |
 | `TemplateFieldPlacement` | `id:String`, `field_id→fieldId:String?`, `role_id→roleId:String?`, `label:String?`, `display_settings→displaySettings:Any?`, `created_at→createdAt:String?`, `updated_at→updatedAt:String?` |
@@ -855,7 +862,7 @@ because their JSON shapes vary by assignment and field type.
 | Kotlin type | Complete wire fields and Kotlin types |
 |---|---|
 | `DocumentStatsRow` | `period:String`, then `Long`: `documents_uploaded`, `documents_sent`, `signature_requests`, `signature_requests_notification_email`, `signature_requests_notification_whatsapp`, `signature_requests_notification_bypass`, `signature_requests_verification_email`, `signature_requests_verification_whatsapp`, `signature_requests_verification_bypass`, `signature_requests_verification_digital_certificate`, `signature_requests_viewed`, `signature_requests_completed`, `documents_certified` |
-| `NotificationPreferences` | Required `Boolean` fields: `DocumentCompleted`, `SignerDeclined`, `DocumentCancelled`, `DocumentAboutToExpire`, `DocumentExpired`, `DocumentExpirationReset`, `DocumentProcessingFailed`, `TemplateProcessingFailed`, `SignerWhatsappFailed`; optional `Boolean?`: `ContractRenewalNotice`, `ContractExpiring`, `ContractExpired`, `ContractRenewed` |
+| `NotificationPreferences` | Required `Boolean` fields: `DocumentCompleted`, `SignerDeclined`, `DocumentCancelled`, `DocumentAboutToExpire`, `DocumentExpired`, `DocumentExpirationReset`, `DocumentProcessingFailed`, `TemplateProcessingFailed`, `SignerWhatsappFailed`; optional `Boolean?`: `ContractRenewalNotice`, `ContractExpiring`, `ContractExpired`, `ContractRenewed`, `PlanLimitNear:Boolean?, PlanLimitReached:Boolean?` |
 | `WebhookSubscription` | `url:String?`, `email:String?`, `events:List<String>`, `is_active→isActive:Boolean`, `updated_at→updatedAt:String?` |
 | `WebhookEventTypeInfo` | `id:String`, `description:String?` |
 | `WebhookEndpoint` | `id:String`, `name:String?`, `url:String`, `email:String?`, `events:List<String>`, `is_active→isActive:Boolean`, `signing_enabled→signingEnabled:Boolean`, `created_at→createdAt:String?`, `updated_at→updatedAt:String?`, `secret:String?` (one-time creation secret; redacted in `toString()`) |
@@ -892,6 +899,39 @@ PublicDocumentInfo expose `verificationCode` and `verificationUrl`; Assignment e
 `heldSince`; WebhookEndpoint also exposes `resource`. WebhookDispatch exposes `webhookId`, `attempt`,
 `kind` and `willRetry`. `WhatsappNotification.sentAt` remains epoch seconds and accepts both current
 ISO-8601 wire dates and older numeric timestamps.
+
+A login challenge exposes `MfaRequiredException.methods` and a single-use `mfaToken`. The authenticator
+factor is `Totp` in the challenge. Older token-only challenges expose an empty list. Submit the
+factor or recovery code through `authentication.verifyMfa` within five minutes.
+
+## Document and workspace options
+
+- Use `workspaces.getDocumentRetention(accountId)` before changing the workspace policy. Owners on
+  eligible plans can choose `P3M`, `P6M`, `P12M`, `P24M` or `P60M` through `RetentionPeriod`.
+  The period starts when signing finishes, expires or is declined or cancelled. It applies to
+  existing documents. Open envelopes, active processing, contract tracking and kept documents
+  are excluded. Owners receive seven days’ notice. Call `documents.keep(id)` to prevent hiding.
+  Passing null to `setDocumentRetention` stops future hiding. For files already hidden, use
+  `listHiddenDocuments` and `restoreHiddenDocument` before erasure starts. Erasure is scheduled
+  30 days after hiding. Hash verification can still report `erasedAt` after files are erased.
+- Owners may update `requireMfa` for first-party logins. Enabling it requires MFA on the owner’s
+  account. An API key or third-party OAuth login remains unaffected. Personal email preferences
+  `planLimitNear` and `planLimitReached` control monthly free-plan alerts.
+- For compatibility with existing 2.x constructors, set `requireMfa`, `planLimitNear`,
+  `planLimitReached`, `choices`, `display`, `requireScrollToEnd` and `reminder` on the final
+  request instance. Kotlin data-class `copy()` omits these properties.
+- To require scrolling, set `requireScrollToEnd` on immediate or scheduled assignments. Read
+  `getAssignment(code, null, expandEnvelope = true, expandScrollToEnd = true, documentId = id)`
+  for an envelope member. Omit the ID for the original document. A list item’s `isReadable`
+  indicates whether the code permits reading. Pass `scrolledToEnd = true` to `sign` or
+  `signMultiple` only after observing the end of every required document. Otherwise omit it.
+  Missing declarations on required documents return 400 with `ScrollToEndRequired`.
+- Use `documents.search(params, expandAwaitingCertification = true)` for the queue flag and
+  `contracts.related(id, expandDocument = true)` for the root document. Signed page and
+  thumbnail renders use `certificated = true`. Do not cache renders. Rendering can return 503
+  with Retry-After. Sent-link downloads use `downloadCertifiedCopy(token, pades = true)` for PAdES.
+- The hosted signing page handles `POST /v1/embed/sessions/{token}/exchange`. Keep the single-use
+  session URL private. An app loads the page on the allowed origin and never performs this exchange.
 
 ## Constants
 
@@ -1079,6 +1119,7 @@ Request body (`application/json`; optional fields may be omitted):
     }
   ],
   "message": "example",
+  "require_scroll_to_end": true,
   "reminder": "weekly",
   "expires_at": "2027-01-02T12:00:00Z",
   "copy_receiver_ids": [
@@ -1563,14 +1604,14 @@ Response 200 `data` payload (inside `{status,message,data}`); optional members d
 ```json
 {
   "access_token": "<redacted-value>",
-  "user": {"id": "id-placeholder", "name": "Example", "email": "person@example.com", "telephone": null, "government_id": null, "language": null, "is_email_verified": true, "has_accepted_terms": true, "created_at": "2026-01-01T00:00:00Z", "to_be_deleted_at": null},
-  "accounts": [{"id": "id-placeholder", "name": "Example", "roles": ["owner"], "is_delete_allowed": true, "created_at": "2026-01-01T00:00:00Z"}]
+  "user": {"id": "id-placeholder", "name": "Example", "email": "person@example.com", "telephone": null, "government_id": null, "language": null, "is_password_set": true, "is_mfa_enabled": true, "is_email_verified": true, "has_accepted_terms": true, "created_at": "2026-01-01T00:00:00Z", "to_be_deleted_at": null},
+  "accounts": [{"id": "id-placeholder", "name": "Example", "roles": ["owner"], "require_mfa": false, "is_delete_allowed": true, "created_at": "2026-01-01T00:00:00Z"}]
 }
 ```
 
 @param request Required email and password payload.
 @return JWT, authenticated user, and accessible accounts.
-When the user has two-factor authentication enabled, `data` carries `{"mfa_token": "..."}`
+When the user has two-factor authentication enabled, `data` carries `{"mfa_required":true,"mfa_token":"<redacted-value>","methods":["Totp"]}`
 instead and the SDK throws [MfaRequiredException]; finish with [verifyMfa].
 
 @throws ValidationException when the email is invalid or the password is blank.
@@ -1686,8 +1727,8 @@ Response 200 `data` payload (inside `{status,message,data}`); optional members d
 ```json
 {
   "access_token": "<redacted-value>",
-  "user": {"id": "id-placeholder", "name": "Example", "email": "person@example.com", "telephone": null, "government_id": null, "language": null, "is_email_verified": true, "has_accepted_terms": true, "created_at": "2026-01-01T00:00:00Z", "to_be_deleted_at": null},
-  "accounts": [{"id": "id-placeholder", "name": "Example", "roles": ["owner"], "is_delete_allowed": true, "created_at": "2026-01-01T00:00:00Z"}]
+  "user": {"id": "id-placeholder", "name": "Example", "email": "person@example.com", "telephone": null, "government_id": null, "language": null, "is_password_set": true, "is_mfa_enabled": true, "is_email_verified": true, "has_accepted_terms": true, "created_at": "2026-01-01T00:00:00Z", "to_be_deleted_at": null},
+  "accounts": [{"id": "id-placeholder", "name": "Example", "roles": ["owner"], "require_mfa": false, "is_delete_allowed": true, "created_at": "2026-01-01T00:00:00Z"}]
 }
 ```
 
@@ -1778,8 +1819,8 @@ Response 200 `data` payload (inside `{status,message,data}`):
 ```json
 {
   "access_token": "<redacted-value>",
-  "user": {"id": "id-placeholder", "name": "Example", "email": "person@example.com", "telephone": null, "government_id": null, "language": null, "is_email_verified": true, "has_accepted_terms": true, "created_at": "2026-01-01T00:00:00Z", "to_be_deleted_at": null},
-  "accounts": [{"id": "id-placeholder", "name": "Example", "roles": ["owner"], "is_delete_allowed": true, "created_at": "2026-01-01T00:00:00Z"}]
+  "user": {"id": "id-placeholder", "name": "Example", "email": "person@example.com", "telephone": null, "government_id": null, "language": null, "is_password_set": true, "is_mfa_enabled": true, "is_email_verified": true, "has_accepted_terms": true, "created_at": "2026-01-01T00:00:00Z", "to_be_deleted_at": null},
+  "accounts": [{"id": "id-placeholder", "name": "Example", "roles": ["owner"], "require_mfa": false, "is_delete_allowed": true, "created_at": "2026-01-01T00:00:00Z"}]
 }
 ```
 
@@ -3179,6 +3220,7 @@ Response 200: raw binary bytes (`image` media types), without a JSON envelope.
 
 @param documentId Stable document identifier.
 @return Unmodified thumbnail image bytes.
+@param certificated Request artifact=certificated with signatures and stamps. Never cache these renders.
 
 ### `documents.downloadPage`
 
@@ -3196,6 +3238,7 @@ Response 200: raw binary bytes (`image` media types), without a JSON envelope.
 @param documentId Stable document identifier.
 @param pageId Page identifier from [DocumentDetails.pages].
 @return Unmodified page image bytes.
+@param certificated Request artifact=certificated with signatures and stamps. Never cache these renders.
 
 ### `documents.activities`
 
@@ -3654,6 +3697,7 @@ Response `data` inside `{status,message,data}`:
   "signer_count": "1",
   "completed_count": 1,
   "completed_at": "2023-01-27T19:27:44Z",
+  "erased_at": null,
   "certificated_at": "2023-01-27T19:27:45Z",
   "verified_at": "2023-01-27T19:27:46Z",
   "is_valid": true,
@@ -4231,7 +4275,7 @@ Response 200 `data` payload (inside `{status,message,data}`); optional members d
 Detaches a single tag from a document without deleting the tag
 (`DELETE /accounts/{accountId}/documents/{documentId}/tags/{tagId}`).
 
-Request body: none. Response carries no `data` payload. The tag itself survives; use
+Request body: none. The SDK discards the detached flag. The tag itself survives; use
 [com.assinafy.sdk.resources.TagResource.delete] to remove it from the workspace.
 
 Wire operation: `DELETE /v1/accounts/{accountId}/documents/{documentId}/tags/{tagId}`.
@@ -4944,7 +4988,9 @@ Request body (`application/json`; optional members may be omitted):
 ```json
 {
   "name": "Example",
-  "type": "text",
+  "type": "choice",
+  "choices": ["Monthly", "Annual"],
+  "display": "radio",
   "regex": null,
   "is_required": true
 }
@@ -4956,7 +5002,9 @@ Response 200 `data` payload (inside `{status,message,data}`); optional members d
   "resource": "field",
   "id": "id-placeholder",
   "name": "Example",
-  "type": "text",
+  "type": "choice",
+  "choices": ["Monthly", "Annual"],
+  "display": "radio",
   "regex": null,
   "is_pre_defined": true,
   "is_active": true,
@@ -5024,7 +5072,9 @@ Response 200 `data` payload (inside `{status,message,data}`); optional members d
   "resource": "field",
   "id": "id-placeholder",
   "name": "Example",
-  "type": "text",
+  "type": "choice",
+  "choices": ["Monthly", "Annual"],
+  "display": "radio",
   "regex": null,
   "is_pre_defined": true,
   "is_active": true,
@@ -5044,7 +5094,7 @@ Response 200 `data` payload (inside `{status,message,data}`); optional members d
 
 Updates a definition with `PUT /accounts/{accountId}/fields/{fieldId}`.
 
-Request body is a non-empty subset of `{"name":"New name","regex":null,"is_active":false}`.
+Supply at least one change. Choice edits affect options for future assignments. Use menu to reset display.
 Response `data` is the complete updated [FieldDefinition] shape documented by [create].
 
 Wire operation: `PUT /v1/accounts/{accountId}/fields/{fieldId}`.
@@ -5053,6 +5103,8 @@ Request body (`application/json`; optional members may be omitted):
 ```json
 {
   "name": "Example",
+  "choices": ["Monthly", "Annual"],
+  "display": "radio",
   "regex": null,
   "is_active": true
 }
@@ -5064,7 +5116,9 @@ Response 200 `data` payload (inside `{status,message,data}`); optional members d
   "resource": "field",
   "id": "id-placeholder",
   "name": "Example",
-  "type": "text",
+  "type": "choice",
+  "choices": ["Monthly", "Annual"],
+  "display": "radio",
   "regex": null,
   "is_pre_defined": true,
   "is_active": true,
@@ -5715,7 +5769,9 @@ Response `data` inside `{status,message,data}`:
 
 ### `signerDocuments.getAssignment`
 
-View document to sign. Set expandEnvelope to request envelope identity; closed codes return a reduced projection with certified_copy availability.
+View the assignment. Expand envelope identity and the scroll requirement independently.
+Use document_id to open another eligible document of this envelope. Closed codes return a reduced projection.
+Query example: `?signer-access-code=code&document_id=doc-2&expand=envelope,require_scroll_to_end`.
 
 Wire operation: `GET /v1/sign`.
 
@@ -5862,6 +5918,7 @@ Response `data` inside `{status,message,data}`:
     ],
     "completed": false
   },
+  "require_scroll_to_end": true,
   "is_signer_access_closed": false,
   "certified_copy": {
     "available": false,
@@ -5878,11 +5935,9 @@ Submits signer field values and signs one assignment.
 Wire request:
 `POST /documents/{documentId}/assignments/{assignmentId}?signer-access-code={code}` with a
 JSON-array body. Virtual assignments must first call [confirmData], then send an empty array.
-Digital-certificate signers cannot use this operation; the service references separate
-certificate routes that are not defined by the current v1 OpenAPI. Every collect
-[SignAssignmentItemRequest] is emitted in the exact API shape:
-The typed result preserves the operation-defined response object, for example
-`{"signed": true}`, as a `Map<String, Any>` without inventing undocumented keys.
+Certificate signers use the hosted signing page. For other methods the API returns the
+assignment with the current signer’s items, no invitation links and limited contact data.
+Send scrolled_to_end=true only after the signer actually reaches the end.
 
 Wire operation: `POST /v1/documents/{documentId}/assignments/{assignmentId}`.
 
@@ -5901,7 +5956,18 @@ Request body (`application/json`; optional members may be omitted):
 Response 200 `data` payload (inside `{status,message,data}`); optional members depend on document state and permissions:
 ```json
 {
-
+  "resource": "assignment", "id": "assignment-1", "document_id": "doc-1", "method": "collect",
+  "sender_email": "sender@example.com", "message": null, "expires_at": null, "created_at": "2026-01-01T00:00:00Z",
+  "signers": [{"id":"signer-1","full_name":"Example","email":"person@example.com","completed":true}],
+  "copy_receivers": [],
+  "items": [{
+    "id":"itemId-placeholder","signer":{"id":"signer-1","full_name":"Example"},
+    "page":{"id":"pageId-placeholder","number":1,"width":1275,"height":2100,"download_url":"https://example.com/page"},
+    "field":{"id":"fieldId-placeholder","type":"text","name":"City","is_active":true,"is_required":true},
+    "display_settings":{"left":40,"top":80,"width":140,"height":30,"fontSize":12},
+    "value":"example","completed":true
+  }],
+  "summary":{"signer_count":1,"completed_count":1,"signers":[{"id":"signer-1","full_name":"Example"}]}
 }
 ```
 
@@ -5910,6 +5976,7 @@ Response 200 `data` payload (inside `{status,message,data}`); optional members d
 @param signerAccessCode One-time signer code sent only in the query.
 @param entries Assignment-item values, or an empty list for a confirmed virtual assignment.
 @return The API's signing-result object.
+@param scrolledToEnd Send scrolled_to_end=true only after the signer reached the end of every required document.
 
 ### `signerDocuments.decline`
 
@@ -5963,6 +6030,7 @@ Response 200 `data` payload (inside `{status,message,data}`); optional members d
 
 @param documentIds Non-empty document-ID list serialized as `document_ids`.
 @param signerAccessCode One-time signer code sent only in the query.
+@param scrolledToEnd Send scrolled_to_end=true only after the signer reached the end of every required document.
 
 ### `signerDocuments.declineMultiple`
 
@@ -6146,6 +6214,7 @@ Response 200 `data` payload (inside `{status,message,data}`); optional members d
 ```json
 [
   {
+    "is_readable": true,
     "resource": "document",
     "team_id": null,
     "id": "id-placeholder",
@@ -6346,7 +6415,7 @@ Response `data` inside `{status,message,data}`:
 
 Download the certified copy from a sent link. The token is the credential; no account credentials are sent. Optional /pades selects the certificate-signed artifact. Expired links fail instead of returning an HTML page as PDF bytes.
 
-Wire operation: `GET /v1/signers/downloads/{token}`.
+Wire operation: `GET /v1/signers/downloads/{token}` or `GET /v1/signers/downloads/{token}/pades` for pades=true.
 
 Request body: none.
 
@@ -6976,8 +7045,8 @@ Response 200 `data` payload (inside `{status,message,data}`); optional members d
 
 Lists templates with `GET /accounts/{accountId}/templates`.
 
-Request body: none. Optional query: `search`, `page`, `per-page`. Response `data` is an array
-of templates; a list entry omits the page/role detail a single template carries:
+Request body: none. Optional query: `search`, `status`, `tags`, `sort`, `page`, `per-page`. Response `data` is an array
+of templates. Filter by comma-separated statuses or tag IDs and sort by name or updated_at.
 `X-Pagination-*` headers are exposed through [PaginatedResult.meta].
 
 Wire operation: `GET /v1/accounts/{accountId}/templates`.
@@ -6989,11 +7058,12 @@ Response 200 `data` payload (inside `{status,message,data}`); optional members d
 [
   {
     "resource": "template",
+    "team_id": null,
     "id": "id-placeholder",
     "name": "Example",
     "document_name": null,
     "message": null,
-    "status": "ready",
+    "status": "Ready",
     "pages": [{"id": "id-placeholder", "number": 1, "height": 1, "width": 1, "download_url": "https://example.com/resource", "fields": [{"id": "id-placeholder", "field_id": "field-id-placeholder", "role_id": "role-id-placeholder", "label": "example", "display_settings": null, "created_at": "2026-01-01T00:00:00Z", "updated_at": "2026-01-01T00:00:00Z"}]}],
     "roles": [{"id": "id-placeholder", "name": "Example", "assignment_type": "Signer", "created_at": "2026-01-01T00:00:00Z", "updated_at": "2026-01-01T00:00:00Z"}],
     "tags": [{"id": "id-placeholder", "name": "Example"}],
@@ -7003,7 +7073,7 @@ Response 200 `data` payload (inside `{status,message,data}`); optional members d
 ]
 ```
 
-@param params Search and pagination values; unsupported common filters are ignored.
+@param params Search, status, tag IDs, sort and pagination values; unsupported common filters are ignored.
 @param accountId Account override; otherwise the client's default account is used.
 @return Matching templates and optional pagination-header metadata.
 
@@ -7026,6 +7096,8 @@ Response 200 `data` payload (inside `{status,message,data}`); optional members d
   "email": "person@example.com",
   "telephone": null,
   "government_id": null,
+  "is_password_set": true,
+  "is_mfa_enabled": true,
   "is_email_verified": true,
   "language": "en",
   "has_accepted_terms": true,
@@ -7097,6 +7169,8 @@ Response 200 `data` payload (inside `{status,message,data}`); optional members d
   "ContractRenewalNotice": true,
   "ContractExpiring": true,
   "ContractExpired": true,
+  "PlanLimitNear": true,
+  "PlanLimitReached": false,
   "ContractRenewed": true
 }
 ```
@@ -7128,6 +7202,8 @@ Request body (`application/json`; optional members may be omitted):
   "ContractRenewalNotice": true,
   "ContractExpiring": true,
   "ContractExpired": true,
+  "PlanLimitNear": true,
+  "PlanLimitReached": false,
   "ContractRenewed": true
 }
 ```
@@ -7147,6 +7223,8 @@ Response 200 `data` payload (inside `{status,message,data}`); optional members d
   "ContractRenewalNotice": true,
   "ContractExpiring": true,
   "ContractExpired": true,
+  "PlanLimitNear": true,
+  "PlanLimitReached": false,
   "ContractRenewed": true
 }
 ```
@@ -7866,6 +7944,7 @@ Response 200 `data` payload (inside `{status,message,data}`); optional members d
   "name": "Example",
   "primary_color": null,
   "secondary_color": null,
+  "require_mfa": false,
   "notification_sender_type": "User",
   "roles": ["owner"],
   "is_delete_allowed": true,
@@ -7893,6 +7972,7 @@ Response `data` inside `{status,message,data}`:
   "name": "Acme Inc.",
   "primary_color": "aabbcc",
   "secondary_color": "112233",
+  "require_mfa": false,
   "notification_sender_type": "User",
   "roles": [
     "example"
@@ -7906,6 +7986,7 @@ Response `data` inside `{status,message,data}`:
     "VerificationIdDocumentFaceMatchBasic": false,
     "WhatsappNotification": true,
     "VerificationBypass": false,
+    "Teams": true,
     "Embed": false
   },
   "created_at": "2026-06-03T03:54:16Z"
@@ -7920,12 +8001,13 @@ Request body carries only the supplied fields, e.g.
 `{"name":"Acme Inc.","notification_sender_type":"Account"}`. Response `data` is the complete
 updated account documented by [get].
 
-Wire operation: `PUT /v1/accounts/{accountId}`.
+Wire operation: `PUT /v1/accounts/{accountId}`. Only owners with MFA enabled may enable require_mfa.
 
 Request body (`application/json`; optional members may be omitted):
 ```json
 {
   "name": "Example",
+  "require_mfa": false,
   "notification_sender_type": "User"
 }
 ```
@@ -7938,6 +8020,7 @@ Response 200 `data` payload (inside `{status,message,data}`); optional members d
   "name": "Example",
   "primary_color": null,
   "secondary_color": null,
+  "require_mfa": false,
   "notification_sender_type": "User",
   "roles": ["owner"],
   "is_delete_allowed": true,
@@ -8020,8 +8103,7 @@ Uploads or replaces the account logo as a single multipart `file` part
 (`POST /accounts/{accountId}/logo`).
 
 Request body: `multipart/form-data` with one `file` part carrying the image bytes and
-[contentType]. Response is the success envelope with no `data` payload:
-`{"status":200,"message":""}`.
+[contentType]. Returns Unit after a successful upload. The server reports the stored file version.
 
 Wire operation: `POST /v1/accounts/{accountId}/logo`.
 
@@ -8036,7 +8118,8 @@ Response 200 body; optional members depend on document state and permissions:
 ```json
 {
   "status": 200,
-  "message": "example"
+  "message": "OK",
+  "data": {"mime_type":"image/png","version":1,"updated_at":"2026-01-01T00:00:00Z"}
 }
 ```
 
@@ -8515,6 +8598,7 @@ Request body (`application/json`; optional fields may be omitted):
     }
   ],
   "message": "example",
+  "require_scroll_to_end": true,
   "reminder": "weekly",
   "expires_at": "2027-01-02T12:00:00Z",
   "copy_receiver_ids": [
@@ -8544,7 +8628,6 @@ Response 200 `data` payload:
   "processed_at": null
 }
 ```
-
 
 ### `assignments.scheduleEnvelope`
 
@@ -8957,7 +9040,8 @@ Response 200 `data`
 ```json
 {
   "documents": 2,
-  "envelopes": 1
+  "envelopes": 1,
+  "templates": 1
 }
 ```
 
@@ -9311,3 +9395,189 @@ Response 200 `data`
   "language": "en"
 }
 ```
+
+### `workspaces.getDocumentRetention`
+
+Reads the retention period as an owner on an eligible plan. Null disables new hidings.
+
+Wire operation: `GET /v1/accounts/{accountId}/document-retention`.
+
+Request body: none.
+
+Response 200 `data`
+```json
+{"period":"P12M"}
+```
+
+### `workspaces.setDocumentRetention`
+
+Owners can set a [RetentionPeriod] or pass null to disable new hidings. Applies to existing finished documents too.
+Owners get seven days’ notice. Already hidden documents still face erasure thirty days after hiding unless restored.
+
+Wire operation: `PUT /v1/accounts/{accountId}/document-retention`.
+
+Request body
+```json
+{"period":null}
+```
+
+Response 200 `data`
+```json
+{"period":null}
+```
+
+### `workspaces.listHiddenDocuments`
+
+Lists restorable documents as an owner, most recently hidden first. Supports page and per-page (1–100).
+
+Wire operation: `GET /v1/accounts/{accountId}/document-retention/hidden`.
+
+Request body: none.
+
+Response 200 `data`
+```json
+[{"id":"doc-1","name":"Agreement.pdf","hidden_on":"2027-01-08","erases_on":"2027-02-07"}]
+```
+
+### `workspaces.restoreHiddenDocument`
+
+Restores and permanently keeps a retention-hidden document in its original team. Owners only.
+Erasure in progress returns 410. Member deletions return 404.
+
+Wire operation: `PUT /v1/accounts/{accountId}/document-retention/hidden/{documentId}/restore`.
+
+Request body: none.
+
+Response 200 `data`
+```json
+{"deletes_on":null,"kept":true}
+```
+
+### `teams.moveTemplate`
+
+Moves a template and determines the team of future sends. Existing documents stay put.
+Requires templates:write. Owners can pass null for workspace visibility. Creators can file in their own teams.
+
+Wire operation: `PUT /v1/accounts/{accountId}/templates/{templateId}/team`.
+
+Request body
+```json
+{"team_id":"team-2"}
+```
+
+Response 200 `data`
+```json
+{"resource":"template","id":"tpl-1","team_id":"team-2","name":"Agreement","document_name":"Agreement.pdf",
+ "message":null,"status":"Ready","pages":[],"roles":[],"tags":[],"default_document_tags":[],
+ "created_at":"2026-01-01T00:00:00Z","updated_at":"2026-01-02T00:00:00Z"}
+```
+
+### `documents.keep`
+
+Permanently exempts this document from retention and cancels any announced hiding. Owner only, idempotent.
+
+Wire operation: `PUT /v1/documents/{documentId}/retention/keep`.
+
+Request body: none.
+
+Response 200 `data`
+```json
+{"deletes_on":null,"kept":true}
+```
+
+### `documents.getRetention`
+
+Reads the announced hiding date and exemption. Requires an owner on an eligible plan.
+
+Wire operation: `GET /v1/documents/{documentId}/retention`.
+
+Request body: none.
+
+Response 200 `data`
+```json
+{"deletes_on":"2027-01-08","kept":false}
+```
+
+### `templates.get`
+
+Fetches a template by ID, including signer roles and page fields.
+
+Sends `GET /accounts/{accountId}/templates/{templateId}` with no request body. Response
+`data` is the complete template, including every page with its placed fields:
+```json
+{
+  "resource": "template",
+  "team_id": null, "id": "template-placeholder", "name": "template.pdf",
+  "document_name": "Service agreement", "message": "Please review and sign",
+  "status": "Ready",
+  "pages": [{
+    "id": "page-1", "number": 1, "height": 2100, "width": 1275,
+    "download_url": "https://api.assinafy.com.br/v1/documents/doc1/pages/page-1/download",
+    "fields": [{
+      "id": "tf-1", "field_id": "field-1", "role_id": "role-1", "label": "Signature",
+      "display_settings": { "left": 72, "top": 640, "width": 180, "height": 40, "fontSize": 12 },
+      "created_at": "2026-05-14T12:00:00Z", "updated_at": "2026-05-14T12:00:00Z"
+    }]
+  }],
+  "roles": [{ "id": "role-1", "name": "Editor", "assignment_type": "Editor",
+              "created_at": "2026-05-14T12:00:00Z", "updated_at": "2026-05-14T12:00:00Z" }],
+  "tags": [{ "id": "tag-1", "name": "Contracts" }],
+  "default_document_tags": [{ "id": "tag-1", "name": "Contracts" }],
+  "created_at": "2026-05-14T12:00:00Z", "updated_at": "2026-05-14T12:00:00Z"
+}
+```
+
+This compatibility endpoint exists on deployed Assinafy environments even though the current
+public OpenAPI document omits the single-template read.
+
+@param templateId Stable template identifier.
+@param accountId Account override; otherwise the client's default account is used.
+@return Complete template.
+
+### `tags.list`
+
+Includes usage and counts when expandUsage is true. Requires visibility across all teams.
+Optional search. Sends expand=in_use,documents_count,templates_count,default_for_templates_count.
+
+Wire operation: `GET /v1/accounts/{accountId}/tags`.
+
+Request body: none.
+
+Response 200 `data`
+```json
+[{"id":"tag-1","name":"Example","color":null,"created_at":"2026-01-01T00:00:00Z","updated_at":null,
+  "in_use":true,"documents_count":1,"templates_count":0,"default_for_templates_count":0}]
+```
+
+### `signerDocuments.details`
+
+Reads a document sent to this signer with the signer-access-code query. The assignment contains only their items.
+The server omits the signer list, invitation links, copy recipients and summary.
+
+Wire operation: `GET /v1/documents/{documentId}`.
+
+Request body: none.
+
+Response 200 `data`
+```json
+{"id":"doc-1","account_id":"account-1","template_id":null,"team_id":null,"name":"Agreement.pdf",
+ "status":"pending_signature","artifacts":{"original":"https://example.com/resource"},"is_closed":false,
+ "signing_url":null,"verification_code":null,"verification_url":null,"decline_reason":null,"declined_by":null,
+ "tags":[],"pages":[],"assignment":{"id":"assignment-1","method":"virtual","message":null,"expires_at":null,"items":[]},
+ "created_at":"2026-01-01T00:00:00Z","updated_at":"2026-01-01T00:00:00Z"}
+```
+
+### `signerDocuments.downloadOriginal`
+
+GET /v1/documents/{documentId}/download/original with signer-access-code. No request body.
+Response 200 is the original PDF as binary bytes. Other artifacts require workspace access or a sent link.
+
+### `signerDocuments.thumbnail`
+
+GET /v1/documents/{documentId}/thumbnail with signer-access-code. No request body.
+Response 200 is the first-page thumbnail as binary image bytes.
+
+### `signerDocuments.downloadPage`
+
+GET /v1/documents/{documentId}/pages/{pageId}/download with signer-access-code. No request body.
+Response 200 is the original page as binary image bytes.

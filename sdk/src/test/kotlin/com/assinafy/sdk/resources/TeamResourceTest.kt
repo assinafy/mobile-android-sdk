@@ -38,6 +38,15 @@ class TeamResourceTest {
     }
 
     @Test
+    fun `filing a template uses the account scope and explicit null removes the restriction`() = runTest {
+        http.enqueue(response("""{"id":"t","team_id":"two","name":"NDA","status":"Ready","created_at":"2026-01-01"}"""))
+        assertThat(teams.moveTemplate("t/x", " two ").teamId).isEqualTo("two")
+        sent("PUT", "/accounts/account/templates/t%2Fx/team", """{"team_id":"two"}""")
+        teams.moveTemplate("t", null, "other")
+        sent("PUT", "/accounts/other/templates/t/team", """{"team_id":null}""")
+    }
+
+    @Test
     fun `list create and partial update preserve team scope`() = runTest {
         http.enqueue(response("[$team]"))
         assertThat(teams.list("other /").single().memberIds).containsExactly("user")

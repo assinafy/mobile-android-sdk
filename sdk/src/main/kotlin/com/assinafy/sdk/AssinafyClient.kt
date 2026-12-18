@@ -95,7 +95,7 @@ class AssinafyClient internal constructor(
      * @param request PDF, signer list, optional assignment settings, and optional account override.
      * @return the uploaded document, the created assignment, and the resolved signer ids.
      * @throws com.assinafy.sdk.exceptions.ValidationException if no signers are given or a signer
-     * is missing a name or email.
+     * is missing a name or email, an email repeats, or a copy receiver ID is blank.
      */
     suspend fun uploadAndRequestSignatures(request: UploadAndRequestSignaturesRequest): UploadAndRequestSignaturesResult {
         validateUploadRequest(request)
@@ -144,6 +144,8 @@ class AssinafyClient internal constructor(
         if (request.signers.isEmpty()) {
             throw ValidationException("At least one signer is required")
         }
+        request.copyReceivers?.forEach { ApiValidator.requireNonBlank(it, "Copy receiver signer ID") }
+        val emails = mutableSetOf<String>()
         request.signers.forEachIndexed { index, signer ->
             if (signer.name.isBlank()) {
                 throw ValidationException("Signer name is required", mapOf("index" to index))
@@ -151,7 +153,9 @@ class AssinafyClient internal constructor(
             if (signer.email.isBlank()) {
                 throw ValidationException("Signer email is required", mapOf("index" to index))
             }
-            requireValidEmail(signer.email)
+            if (!emails.add(requireValidEmail(signer.email).lowercase())) {
+                throw ValidationException("Every assignment signer must appear once", mapOf("index" to index))
+            }
         }
     }
 
@@ -253,7 +257,7 @@ class AssinafyClient internal constructor(
                 templates = TemplateResource(httpClient, config.accountId, logger),
                 teams = TeamResource(httpClient, config.accountId, logger),
                 tags = TagResource(httpClient, config.accountId, logger),
-                oauth = OAuthResource(publicHttpClient, httpClient, config.oauth, config.baseUrl, logger),
+                oauth = OAuthResource(publicHttpClient, httpClient.takeUnless { config.token.isNullOrBlank() }, config.oauth, config.baseUrl, logger),
                 webhookVerifier = WebhookVerifier(config.webhookSecret),
                 logger = logger,
             )

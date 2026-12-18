@@ -22,4 +22,20 @@ data class Tag(
     @SerializedName("color") val color: String? = null,
     @SerializedName("created_at") val createdAt: String? = null,
     @SerializedName("updated_at") val updatedAt: String? = null,
-)
+) {
+    /** Whether the tag is used when expanded. */
+    @SerializedName("in_use")
+    val inUse: Boolean? = null
+
+    /** Tagged document count when expanded. */
+    @SerializedName("documents_count")
+    val documentsCount: Int? = null
+
+    /** Tagged template count when expanded. */
+    @SerializedName("templates_count")
+    val templatesCount: Int? = null
+
+    /** Count of templates applying the tag by default when expanded. */
+    @SerializedName("default_for_templates_count")
+    val defaultForTemplatesCount: Int? = null
+}

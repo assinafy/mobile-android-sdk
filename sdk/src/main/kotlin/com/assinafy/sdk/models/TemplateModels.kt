@@ -68,7 +68,7 @@ data class TemplatePage(
  * @property resource API resource discriminator.
  * @property id Stable template identifier.
  * @property name Template display name.
- * @property documentName Default name for documents instantiated from the template.
+ * @property documentName Uploaded file name. New documents default to the template name.
  * @property message Default signer message.
  * @property status Template processing/readiness status.
  * @property accountId Owning account identifier.
@@ -93,7 +93,11 @@ data class Template(
     @SerializedName("default_document_tags") val defaultDocumentTags: List<Tag>? = null,
     @SerializedName("created_at") val createdAt: String,
     @SerializedName("updated_at") val updatedAt: String? = null,
-)
+) {
+    /** Team inherited by future documents, null for an unfiled template. */
+    @SerializedName("team_id")
+    val teamId: String? = null
+}
 
 /** Template shape returned by account template-list operations. */
 typealias TemplateListItem = Template

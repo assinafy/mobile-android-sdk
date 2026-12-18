@@ -22,8 +22,8 @@ class TemplateResource internal constructor(
     /**
      * Lists templates with `GET /accounts/{accountId}/templates`.
      *
-     * Request body: none. Optional query: `search`, `page`, `per-page`. Response `data` is an array
-     * of templates; a list entry omits the page/role detail a single template carries:
+     * Request body: none. Optional query: `search`, `status`, `tags`, `sort`, `page`, `per-page`. Response `data` is an array
+     * of templates. Filter by comma-separated statuses or tag IDs and sort by name or updated_at.
      * `X-Pagination-*` headers are exposed through [PaginatedResult.meta].
      *
      * Wire operation: `GET /v1/accounts/{accountId}/templates`.
@@ -35,11 +35,12 @@ class TemplateResource internal constructor(
      * [
      *   {
      *     "resource": "template",
+     *     "team_id": null,
      *     "id": "id-placeholder",
      *     "name": "Example",
      *     "document_name": null,
      *     "message": null,
-     *     "status": "ready",
+     *     "status": "Ready",
      *     "pages": [{"id": "id-placeholder", "number": 1, "height": 1, "width": 1, "download_url": "https://example.com/resource", "fields": [{"id": "id-placeholder", "field_id": "field-id-placeholder", "role_id": "role-id-placeholder", "label": "example", "display_settings": null, "created_at": "2026-01-01T00:00:00Z", "updated_at": "2026-01-01T00:00:00Z"}]}],
      *     "roles": [{"id": "id-placeholder", "name": "Example", "assignment_type": "Signer", "created_at": "2026-01-01T00:00:00Z", "updated_at": "2026-01-01T00:00:00Z"}],
      *     "tags": [{"id": "id-placeholder", "name": "Example"}],
@@ -49,17 +50,13 @@ class TemplateResource internal constructor(
      * ]
      * ```
      *
-     * @param params Search and pagination values; unsupported common filters are ignored.
+     * @param params Search, status, tag IDs, sort and pagination values; unsupported common filters are ignored.
      * @param accountId Account override; otherwise the client's default account is used.
      * @return Matching templates and optional pagination-header metadata.
      */
     suspend fun list(params: ListParams = ListParams(), accountId: String? = null): PaginatedResult<TemplateListItem> {
         val id = accountId(accountId)
-        val query = buildMap<String, Any> {
-            params.search?.let { put("search", it) }
-            params.page?.let { put("page", it) }
-            params.perPage?.let { put("per-page", it) }
-        }
+        val query = params.copy(method = null, envelopeId = null).toQueryMap()
         return callList("Failed to list templates", TemplateListItem::class.java) {
             http.get("/accounts/${pathSegment(id)}/templates", query)
         }
@@ -72,9 +69,10 @@ class TemplateResource internal constructor(
      * `data` is the complete template, including every page with its placed fields:
      * ```json
      * {
-     *   "resource": "template", "id": "template-placeholder", "name": "template.pdf",
+     *   "resource": "template",
+     *   "team_id": null, "id": "template-placeholder", "name": "template.pdf",
      *   "document_name": "Service agreement", "message": "Please review and sign",
-     *   "status": "ready",
+     *   "status": "Ready",
      *   "pages": [{
      *     "id": "page-1", "number": 1, "height": 2100, "width": 1275,
      *     "download_url": "https://api.assinafy.com.br/v1/documents/doc1/pages/page-1/download",
@@ -93,7 +91,7 @@ class TemplateResource internal constructor(
      * ```
      *
      * This compatibility endpoint exists on deployed Assinafy environments even though the current
-     * public OpenAPI document exposes only the account template list route.
+     * public OpenAPI document omits the single-template read.
      *
      * @param templateId Stable template identifier.
      * @param accountId Account override; otherwise the client's default account is used.

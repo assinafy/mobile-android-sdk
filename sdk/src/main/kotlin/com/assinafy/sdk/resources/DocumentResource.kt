@@ -1,6 +1,7 @@
 package com.assinafy.sdk.resources
 
 import com.assinafy.sdk.DocumentArtifact
+import com.assinafy.sdk.DocumentExpansion
 import com.assinafy.sdk.DocumentStatus
 import com.assinafy.sdk.Logger
 import com.assinafy.sdk.NoOpLogger
@@ -11,6 +12,7 @@ import com.assinafy.sdk.models.AccessTokenDelivery
 import com.assinafy.sdk.models.DocumentActivity
 import com.assinafy.sdk.models.DocumentDetails
 import com.assinafy.sdk.models.DocumentListItem
+import com.assinafy.sdk.models.DocumentRetention
 import com.assinafy.sdk.models.DocumentStatusInfo
 import com.assinafy.sdk.models.DocumentUploadResponse
 import com.assinafy.sdk.models.DocumentVerification
@@ -321,9 +323,22 @@ class DocumentResource internal constructor(
      * @param accountId Workspace override.
      * @return Matching documents with pagination metadata.
      */
-    suspend fun search(params: ListParams, accountId: String? = null): PaginatedResult<DocumentListItem> {
+    suspend fun search(params: ListParams, accountId: String? = null): PaginatedResult<DocumentListItem> =
+        search(params, expandAwaitingCertification = false, accountId)
+
+    /**
+     * GET /v1/accounts/{accountId}/documents/search with optional expand=awaiting_certification. No request body.
+     * Response data uses the search projection above with an additional boolean when expanded.
+     * ```json
+     * [{"resource":"document","id":"doc-1","name":"Agreement","status":"pending_signature","awaiting_certification":true}]
+     * ```
+     */
+    suspend fun search(params: ListParams, expandAwaitingCertification: Boolean, accountId: String? = null): PaginatedResult<DocumentListItem> {
         val id = accountId(accountId)
-        val query = params.toQueryMap().filterKeys { it in setOf("page", "per-page", "search", "status", "sort", "envelope_id") }
+        val query = buildMap {
+            putAll(params.copy(method = null, tags = null).toQueryMap())
+            if (expandAwaitingCertification) put("expand", DocumentExpansion.AWAITING_CERTIFICATION)
+        }
         return callList("Failed to search documents", DocumentListItem::class.java) {
             http.get("/accounts/${pathSegment(id)}/documents/search", query)
         }
@@ -608,7 +623,7 @@ class DocumentResource internal constructor(
      */
     suspend fun details(documentId: String, expand: Set<String>): DocumentDetails {
         val id = requireId(documentId, "Document ID")
-        if (expand.any { it !in com.assinafy.sdk.DocumentExpansion.ALL }) throw ValidationException("Unsupported document expansion")
+        if (expand.any { it !in DocumentExpansion.ALL }) throw ValidationException("Unsupported document expansion")
         return call("Failed to fetch document details", DocumentDetails::class.java) {
             http.get("/documents/${pathSegment(id)}", if (expand.isEmpty()) emptyMap() else mapOf("expand" to expand.joinToString(",")))
         }
@@ -975,11 +990,13 @@ class DocumentResource internal constructor(
      *
      * @param documentId Stable document identifier.
      * @return Unmodified thumbnail image bytes.
+     * @param certificated Request artifact=certificated with signatures and stamps. Never cache these renders.
      */
-    suspend fun thumbnail(documentId: String): ByteArray {
+    @JvmOverloads
+    suspend fun thumbnail(documentId: String, certificated: Boolean = false): ByteArray {
         val id = requireId(documentId, "Document ID")
         return callBinary("Failed to download document thumbnail") {
-            http.getBinary("/documents/${pathSegment(id)}/thumbnail")
+            http.getBinary("/documents/${pathSegment(id)}/thumbnail" + renderQuery(certificated))
         }
     }
 
@@ -998,12 +1015,14 @@ class DocumentResource internal constructor(
      * @param documentId Stable document identifier.
      * @param pageId Page identifier from [DocumentDetails.pages].
      * @return Unmodified page image bytes.
+     * @param certificated Request artifact=certificated with signatures and stamps. Never cache these renders.
      */
-    suspend fun downloadPage(documentId: String, pageId: String): ByteArray {
+    @JvmOverloads
+    suspend fun downloadPage(documentId: String, pageId: String, certificated: Boolean = false): ByteArray {
         val docId = requireId(documentId, "Document ID")
         val pid = requireId(pageId, "Page ID")
         return callBinary("Failed to download page") {
-            http.getBinary("/documents/${pathSegment(docId)}/pages/${pathSegment(pid)}/download")
+            http.getBinary("/documents/${pathSegment(docId)}/pages/${pathSegment(pid)}/download" + renderQuery(certificated))
         }
     }
 
@@ -1445,7 +1464,7 @@ class DocumentResource internal constructor(
     ): DocumentDetails = createFromTemplate(templateId, options.copy(signers = signers), teamId = null, accountId)
 
     /**
-     * Creates a document directly in [teamId] or, with null, in the workspace.
+     * Creates a document directly in [teamId] or, with null, under the template’s team if it has one. A different team is refused.
      * Wire operation: `POST /v1/accounts/{accountId}/templates/{templateId}/documents`.
      * Optional `Idempotency-Key` is sent as a header.
      *
@@ -1583,6 +1602,7 @@ class DocumentResource internal constructor(
      *   "signer_count": "1",
      *   "completed_count": 1,
      *   "completed_at": "2023-01-27T19:27:44Z",
+     *   "erased_at": null,
      *   "certificated_at": "2023-01-27T19:27:45Z",
      *   "verified_at": "2023-01-27T19:27:46Z",
      *   "is_valid": true,
@@ -2260,7 +2280,7 @@ class DocumentResource internal constructor(
      * Detaches a single tag from a document without deleting the tag
      * (`DELETE /accounts/{accountId}/documents/{documentId}/tags/{tagId}`).
      *
-     * Request body: none. Response carries no `data` payload. The tag itself survives; use
+     * Request body: none. The SDK discards the detached flag. The tag itself survives; use
      * [com.assinafy.sdk.resources.TagResource.delete] to remove it from the workspace.
      *
      * Wire operation: `DELETE /v1/accounts/{accountId}/documents/{documentId}/tags/{tagId}`.
@@ -2393,4 +2413,43 @@ class DocumentResource internal constructor(
             http.put("/documents/$id/watchers", toJson(mapOf("watcher_ids" to ids)))
         }.data
     }
+
+    /**
+     * Reads the announced hiding date and exemption. Requires an owner on an eligible plan.
+     *
+     * Wire operation: `GET /v1/documents/{documentId}/retention`.
+     *
+     * Request body: none.
+     *
+     * Response 200 `data`
+     * ```json
+     * {"deletes_on":"2027-01-08","kept":false}
+     * ```
+     */
+    suspend fun getRetention(documentId: String): DocumentRetention =
+        call("Failed to fetch document retention", DocumentRetention::class.java) {
+            http.get(retentionPath(documentId))
+        }
+
+    /**
+     * Permanently exempts this document from retention and cancels any announced hiding. Owner only, idempotent.
+     *
+     * Wire operation: `PUT /v1/documents/{documentId}/retention/keep`.
+     *
+     * Request body: none.
+     *
+     * Response 200 `data`
+     * ```json
+     * {"deletes_on":null,"kept":true}
+     * ```
+     */
+    suspend fun keep(documentId: String): DocumentRetention =
+        call("Failed to keep document", DocumentRetention::class.java) {
+            http.put(retentionPath(documentId) + "/keep")
+        }
+
+    private fun retentionPath(documentId: String): String = "/documents/${pathSegment(requireId(documentId, "Document ID"))}/retention"
+
+    private fun renderQuery(certificated: Boolean): String =
+        queryString("artifact" to DocumentArtifact.CERTIFICATED.takeIf { certificated })
 }

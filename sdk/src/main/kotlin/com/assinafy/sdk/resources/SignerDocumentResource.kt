@@ -1,6 +1,7 @@
 package com.assinafy.sdk.resources
 
 import com.assinafy.sdk.DocumentArtifact
+import com.assinafy.sdk.DocumentExpansion
 import com.assinafy.sdk.SignatureType
 import com.assinafy.sdk.exceptions.AssinafyException
 import com.assinafy.sdk.exceptions.ValidationException
@@ -438,7 +439,7 @@ class SignerDocumentResource internal constructor(
                 withSignerCode(
                     "/signers/${pathSegment(sid)}/document",
                     signerAccessCode,
-                    "expand" to if (expandEnvelope) com.assinafy.sdk.DocumentExpansion.ENVELOPE else null,
+                    "expand" to if (expandEnvelope) DocumentExpansion.ENVELOPE else null,
                 ),
             )
         }
@@ -618,7 +619,9 @@ class SignerDocumentResource internal constructor(
         getAssignment(signerAccessCode, hasAcceptedTerms, false)
 
     /**
-     * View document to sign. Set expandEnvelope to request envelope identity; closed codes return a reduced projection with certified_copy availability.
+     * View the assignment. Expand envelope identity and the scroll requirement independently.
+     * Use document_id to open another eligible document of this envelope. Closed codes return a reduced projection.
+     * Query example: `?signer-access-code=code&document_id=doc-2&expand=envelope,require_scroll_to_end`.
      *
      * Wire operation: `GET /v1/sign`.
      *
@@ -765,6 +768,7 @@ class SignerDocumentResource internal constructor(
      *     ],
      *     "completed": false
      *   },
+     *   "require_scroll_to_end": true,
      *   "is_signer_access_closed": false,
      *   "certified_copy": {
      *     "available": false,
@@ -774,17 +778,25 @@ class SignerDocumentResource internal constructor(
      * }
      * ```
      */
+    @JvmOverloads
     suspend fun getAssignment(
         signerAccessCode: String,
         hasAcceptedTerms: Boolean?,
         expandEnvelope: Boolean,
+        expandScrollToEnd: Boolean = false,
+        documentId: String? = null,
     ): DocumentDetails = call("Failed to fetch signer assignment", DocumentDetails::class.java) {
+        val expansions = buildList {
+            if (expandEnvelope) add(DocumentExpansion.ENVELOPE)
+            if (expandScrollToEnd) add(DocumentExpansion.REQUIRE_SCROLL_TO_END)
+        }
         http.get(
             withSignerCode(
                 "/sign",
                 signerAccessCode,
                 "has_accepted_terms" to hasAcceptedTerms,
-                "expand" to if (expandEnvelope) com.assinafy.sdk.DocumentExpansion.ENVELOPE else null,
+                "expand" to expansions.takeIf { it.isNotEmpty() }?.joinToString(","),
+                "document_id" to documentId?.let { requireId(it, "Document ID") },
             ),
         )
     }
@@ -795,11 +807,9 @@ class SignerDocumentResource internal constructor(
      * Wire request:
      * `POST /documents/{documentId}/assignments/{assignmentId}?signer-access-code={code}` with a
      * JSON-array body. Virtual assignments must first call [confirmData], then send an empty array.
-     * Digital-certificate signers cannot use this operation; the service references separate
-     * certificate routes that are not defined by the current v1 OpenAPI. Every collect
-     * [SignAssignmentItemRequest] is emitted in the exact API shape:
-     * The typed result preserves the operation-defined response object, for example
-     * `{"signed": true}`, as a `Map<String, Any>` without inventing undocumented keys.
+     * Certificate signers use the hosted signing page. For other methods the API returns the
+     * assignment with the current signer’s items, no invitation links and limited contact data.
+     * Send scrolled_to_end=true only after the signer actually reaches the end.
      *
      * Wire operation: `POST /v1/documents/{documentId}/assignments/{assignmentId}`.
      *
@@ -818,7 +828,18 @@ class SignerDocumentResource internal constructor(
      * Response 200 `data` payload (inside `{status,message,data}`); optional members depend on document state and permissions:
      * ```json
      * {
-     *
+     *   "resource": "assignment", "id": "assignment-1", "document_id": "doc-1", "method": "collect",
+     *   "sender_email": "sender@example.com", "message": null, "expires_at": null, "created_at": "2026-01-01T00:00:00Z",
+     *   "signers": [{"id":"signer-1","full_name":"Example","email":"person@example.com","completed":true}],
+     *   "copy_receivers": [],
+     *   "items": [{
+     *     "id":"itemId-placeholder","signer":{"id":"signer-1","full_name":"Example"},
+     *     "page":{"id":"pageId-placeholder","number":1,"width":1275,"height":2100,"download_url":"https://example.com/page"},
+     *     "field":{"id":"fieldId-placeholder","type":"text","name":"City","is_active":true,"is_required":true},
+     *     "display_settings":{"left":40,"top":80,"width":140,"height":30,"fontSize":12},
+     *     "value":"example","completed":true
+     *   }],
+     *   "summary":{"signer_count":1,"completed_count":1,"signers":[{"id":"signer-1","full_name":"Example"}]}
      * }
      * ```
      *
@@ -827,12 +848,15 @@ class SignerDocumentResource internal constructor(
      * @param signerAccessCode One-time signer code sent only in the query.
      * @param entries Assignment-item values, or an empty list for a confirmed virtual assignment.
      * @return The API's signing-result object.
+     * @param scrolledToEnd Send scrolled_to_end=true only after the signer reached the end of every required document.
      */
+    @JvmOverloads
     suspend fun sign(
         documentId: String,
         assignmentId: String,
         signerAccessCode: String,
         entries: List<SignAssignmentItemRequest>,
+        scrolledToEnd: Boolean = false,
     ): Map<String, Any> {
         val did = requireId(documentId, "Document ID")
         val aid = requireId(assignmentId, "Assignment ID")
@@ -846,6 +870,7 @@ class SignerDocumentResource internal constructor(
                 withSignerCode(
                     "/documents/${pathSegment(did)}/assignments/${pathSegment(aid)}",
                     signerAccessCode,
+                    "scrolled_to_end" to scrolledToEnd.takeIf { it },
                 ),
                 toJson(entries),
             )
@@ -922,15 +947,18 @@ class SignerDocumentResource internal constructor(
      *
      * @param documentIds Non-empty document-ID list serialized as `document_ids`.
      * @param signerAccessCode One-time signer code sent only in the query.
+     * @param scrolledToEnd Send scrolled_to_end=true only after the signer reached the end of every required document.
      */
+    @JvmOverloads
     suspend fun signMultiple(
         documentIds: List<String>,
         signerAccessCode: String,
+        scrolledToEnd: Boolean = false,
     ) {
         val ids = requireDocumentIds(documentIds)
         callVoid("Failed to sign multiple documents") {
             http.put(
-                withSignerCode("/signers/documents/sign-multiple", signerAccessCode),
+                withSignerCode("/signers/documents/sign-multiple", signerAccessCode, "scrolled_to_end" to scrolledToEnd.takeIf { it }),
                 toJson(mapOf("document_ids" to ids)),
             )
         }
@@ -1232,6 +1260,7 @@ class SignerDocumentResource internal constructor(
      * ```json
      * [
      *   {
+     *     "is_readable": true,
      *     "resource": "document",
      *     "team_id": null,
      *     "id": "id-placeholder",
@@ -1556,7 +1585,7 @@ class SignerDocumentResource internal constructor(
     /**
      * Download the certified copy from a sent link. The token is the credential; no account credentials are sent. Optional /pades selects the certificate-signed artifact. Expired links fail instead of returning an HTML page as PDF bytes.
      *
-     * Wire operation: `GET /v1/signers/downloads/{token}`.
+     * Wire operation: `GET /v1/signers/downloads/{token}` or `GET /v1/signers/downloads/{token}/pades` for pades=true.
      *
      * Request body: none.
      *
@@ -1665,4 +1694,56 @@ class SignerDocumentResource internal constructor(
             )
         }
     }
+
+    /**
+     * Reads a document sent to this signer with the signer-access-code query. The assignment contains only their items.
+     * The server omits the signer list, invitation links, copy recipients and summary.
+     *
+     * Wire operation: `GET /v1/documents/{documentId}`.
+     *
+     * Request body: none.
+     *
+     * Response 200 `data`
+     * ```json
+     * {"id":"doc-1","account_id":"account-1","template_id":null,"team_id":null,"name":"Agreement.pdf",
+     *  "status":"pending_signature","artifacts":{"original":"https://example.com/resource"},"is_closed":false,
+     *  "signing_url":null,"verification_code":null,"verification_url":null,"decline_reason":null,"declined_by":null,
+     *  "tags":[],"pages":[],"assignment":{"id":"assignment-1","method":"virtual","message":null,"expires_at":null,"items":[]},
+     *  "created_at":"2026-01-01T00:00:00Z","updated_at":"2026-01-01T00:00:00Z"}
+     * ```
+     */
+    suspend fun details(documentId: String, signerAccessCode: String): DocumentDetails =
+        call("Failed to read signer document", DocumentDetails::class.java) {
+            http.get(withSignerCode(documentPath(documentId), signerAccessCode))
+        }
+
+    /**
+     * GET /v1/documents/{documentId}/download/original with signer-access-code. No request body.
+     * Response 200 is the original PDF as binary bytes. Other artifacts require workspace access or a sent link.
+     */
+    suspend fun downloadOriginal(documentId: String, signerAccessCode: String): ByteArray =
+        callBinary("Failed to download original document") {
+            http.getBinary(withSignerCode(documentPath(documentId) + "/download/" + DocumentArtifact.ORIGINAL, signerAccessCode))
+        }
+
+    /**
+     * GET /v1/documents/{documentId}/thumbnail with signer-access-code. No request body.
+     * Response 200 is the first-page thumbnail as binary image bytes.
+     */
+    suspend fun thumbnail(documentId: String, signerAccessCode: String): ByteArray =
+        callBinary("Failed to download signer thumbnail") {
+            http.getBinary(withSignerCode(documentPath(documentId) + "/thumbnail", signerAccessCode))
+        }
+
+    /**
+     * GET /v1/documents/{documentId}/pages/{pageId}/download with signer-access-code. No request body.
+     * Response 200 is the original page as binary image bytes.
+     */
+    suspend fun downloadPage(documentId: String, pageId: String, signerAccessCode: String): ByteArray =
+        callBinary("Failed to download signer page") {
+            val page = pathSegment(requireId(pageId, "Page ID"))
+            http.getBinary(withSignerCode(documentPath(documentId) + "/pages/$page/download", signerAccessCode))
+        }
+
+    private fun documentPath(documentId: String): String = "/documents/${pathSegment(requireId(documentId, "Document ID"))}"
 }

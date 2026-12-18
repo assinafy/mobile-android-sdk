@@ -432,9 +432,20 @@ class ContractResource internal constructor(
      * @param accountId Workspace override.
      * @return Root contract with amendments.
      */
-    suspend fun related(documentId: String, accountId: String? = null): DocumentContract {
+    suspend fun related(documentId: String, accountId: String? = null): DocumentContract =
+        related(documentId, expandDocument = false, accountId)
+
+    /**
+     * GET /v1/accounts/{accountId}/documents/{documentId}/contract/related with optional expand=document.
+     * No request body. The family payload above includes the root document when expanded.
+     * ```json
+     * {"resource":"document_contract","document_id":"doc-1","document":{"id":"doc-1","name":"Agreement","status":"uploaded"},"amendments":[]}
+     * ```
+     */
+    suspend fun related(documentId: String, expandDocument: Boolean, accountId: String? = null): DocumentContract {
         val path = contractPath(documentId, accountId)
-        return call("Failed to read contract family", DocumentContract::class.java) { http.get("$path/related") }
+        val query = if (expandDocument) mapOf("expand" to "document") else emptyMap()
+        return call("Failed to read contract family", DocumentContract::class.java) { http.get("$path/related", query) }
     }
 
     /**

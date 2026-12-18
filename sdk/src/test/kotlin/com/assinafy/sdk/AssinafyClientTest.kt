@@ -3,6 +3,7 @@ package com.assinafy.sdk
 import com.assinafy.sdk.exceptions.ValidationException
 import com.assinafy.sdk.helper.MockApiHttpClient
 import com.assinafy.sdk.http.HttpRawResponse
+import com.assinafy.sdk.oauth.OAuthException
 import com.assinafy.sdk.request.UploadAndRequestSignaturesRequest
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
@@ -11,6 +12,19 @@ import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 
 class AssinafyClientTest {
+
+    @Test
+    fun `userinfo only uses the bearer transport`() = runTest {
+        val http = MockApiHttpClient(HttpRawResponse(200, """{"sub":"subject"}""", emptyMap()))
+        val public = MockApiHttpClient()
+        val owner = AssinafyClient.create(AssinafyClientConfig(apiKey = "key"), http, public)
+        assertThatThrownBy { runBlocking { owner.oauth.userInfo() } }.isInstanceOf(OAuthException::class.java)
+        assertThat(http.calls).isEmpty()
+        val app = AssinafyClient.create(AssinafyClientConfig(token = "token"), http, public)
+        assertThat(app.oauth.userInfo().sub).isEqualTo("subject")
+        assertThat(http.lastCall()).isEqualTo(MockApiHttpClient.Call("GET", "/oauth/userinfo"))
+        assertThat(public.calls).isEmpty()
+    }
 
     @Test
     fun `allows a credentialless client for login and public operations`() {
@@ -151,6 +165,20 @@ class AssinafyClientTest {
                 )
             }
         }.isInstanceOf(ValidationException::class.java)
+        assertThat(mock.calls).isEmpty()
+    }
+
+    @Test
+    fun `duplicate recipients and blank copy identifiers cannot leave orphan uploads`() {
+        val mock = MockApiHttpClient()
+        val client = AssinafyClient.create(AssinafyClientConfig(accountId = "acc"), mock)
+        val signer = UploadAndRequestSignaturesRequest.SignerEntry("Example", "one@example.test")
+        val request = UploadAndRequestSignaturesRequest("%PDF-1.7\n".toByteArray(), "test.pdf", listOf(signer))
+        val duplicate = request.copy(signers = listOf(signer, signer.copy(email = " ONE@example.test ")))
+        for (invalid in listOf(duplicate, request.copy(copyReceivers = listOf(" ")))) {
+            assertThatThrownBy { runBlocking { client.uploadAndRequestSignatures(invalid) } }
+                .isInstanceOf(ValidationException::class.java)
+        }
         assertThat(mock.calls).isEmpty()
     }
 

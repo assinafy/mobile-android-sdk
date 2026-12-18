@@ -2,9 +2,9 @@
 
 Integration mappings for the [live API contract](https://api.assinafy.com.br/v1/docs/openapi.json).
 
-The current OpenAPI document defines 162 operations. This index also retains 12 deployed operations
+The current OpenAPI document defines 170 operations. This index also retains 12 deployed operations
 that the document omits: 11 authentication, MFA, social-login and API-key routes plus the
-single-template read. Of these 174 indexed operations, the SDK maps 172 directly: the hosted signing
+single-template read. Of these 182 indexed operations, the SDK maps 180 directly: the hosted signing
 page performs embed-token exchange, and distributed clients do not create personal API keys.
 
 Account calls use an API key or scoped bearer token. Signer calls use the credential-free transport
@@ -15,60 +15,66 @@ secret; internal token-exchange grants are outside the Android client.
 
 | Operation | SDK entry point | API security schemes |
 |---|---|---|
-| `GET /v1/accounts/{accountId}` | `workspaces.get` | apiKeyAuth, bearerAuth |
+| `GET /v1/accounts/{accountId}` | `workspaces.get` | apiKeyAuth, bearerAuth, oauth2 (account:read) |
 | `PUT /v1/accounts/{accountId}` | `workspaces.update` | apiKeyAuth, bearerAuth |
 | `DELETE /v1/accounts/{accountId}` | `workspaces.delete` | apiKeyAuth, bearerAuth |
-| `GET /v1/accounts/{accountId}/theme` | `workspaces.getTheme` | apiKeyAuth, bearerAuth |
+| `GET /v1/accounts/{accountId}/theme` | `workspaces.getTheme` | apiKeyAuth, bearerAuth, oauth2 (account:read) |
 | `GET /v1/accounts/{accountId}/customer` | `workspaces.getIdentity` | apiKeyAuth, bearerAuth |
 | `PUT /v1/accounts/{accountId}/customer` | `workspaces.updateIdentity` | apiKeyAuth, bearerAuth |
 | `GET /v1/accounts/{accountId}/usage` | `workspaces.getUsage` | apiKeyAuth, bearerAuth |
-| `GET /v1/accounts/{accountId}/logo` | `workspaces.getLogo` | apiKeyAuth, bearerAuth |
+| `GET /v1/accounts/{accountId}/logo` | `workspaces.getLogo` | apiKeyAuth, bearerAuth, oauth2 (account:read) |
 | `POST /v1/accounts/{accountId}/logo` | `workspaces.uploadLogo` | apiKeyAuth, bearerAuth |
 | `DELETE /v1/accounts/{accountId}/logo` | `workspaces.deleteLogo` | apiKeyAuth, bearerAuth |
-| `GET /v1/accounts` | `workspaces.list` | apiKeyAuth, bearerAuth |
+| `GET /v1/accounts` | `workspaces.list` | apiKeyAuth, bearerAuth, oauth2 |
 | `POST /v1/accounts` | `workspaces.create` | apiKeyAuth, bearerAuth |
 | `GET /v1/accounts/{accountId}/notification-policy` | `workspaces.getNotificationPolicy` | apiKeyAuth, bearerAuth |
 | `PUT /v1/accounts/{accountId}/notification-policy` | `workspaces.updateNotificationPolicy` | apiKeyAuth, bearerAuth |
-| `GET /v1/accounts/{accountId}/stats` | `workspaces.getStats` | apiKeyAuth, bearerAuth |
+| `GET /v1/accounts/{accountId}/stats` | `workspaces.getStats` | apiKeyAuth, bearerAuth, oauth2 (account:read) |
+| `GET /v1/accounts/{accountId}/document-retention` | `workspaces.getDocumentRetention` | apiKeyAuth, bearerAuth |
+| `PUT /v1/accounts/{accountId}/document-retention` | `workspaces.setDocumentRetention` | apiKeyAuth, bearerAuth |
+| `GET /v1/accounts/{accountId}/document-retention/hidden` | `workspaces.listHiddenDocuments` | apiKeyAuth, bearerAuth |
+| `PUT /v1/accounts/{accountId}/document-retention/hidden/{documentId}/restore` | `workspaces.restoreHiddenDocument` | apiKeyAuth, bearerAuth |
 
 ## Documents
 
 | Operation | SDK entry point | API security schemes |
 |---|---|---|
-| `GET /v1/documents/{documentId}/activities` | `documents.activities` | apiKeyAuth, bearerAuth |
-| `GET /v1/accounts/{accountId}/documents` | `documents.list` | apiKeyAuth, bearerAuth |
-| `POST /v1/accounts/{accountId}/documents` | `documents.upload` | apiKeyAuth, bearerAuth |
-| `GET /v1/accounts/{accountId}/documents/search` | `documents.search` | apiKeyAuth, bearerAuth |
-| `GET /v1/documents/statuses` | `documents.getStatuses` | apiKeyAuth, bearerAuth |
-| `GET /v1/documents/{documentId}` | `documents.details` | apiKeyAuth, bearerAuth, signerAccessCode |
-| `PUT /v1/documents/{documentId}/cancel` | `documents.cancel` | apiKeyAuth, bearerAuth |
-| `DELETE /v1/documents/{documentId}` | `documents.delete` | apiKeyAuth, bearerAuth |
-| `PATCH /v1/documents/{documentId}` | `documents.rename` | apiKeyAuth, bearerAuth |
-| `GET /v1/documents/{documentId}/download/{artifactName}` | `documents.download` | apiKeyAuth, bearerAuth, signerAccessCode |
+| `GET /v1/documents/{documentId}/activities` | `documents.activities` | apiKeyAuth, bearerAuth, oauth2 (documents:read) |
+| `GET /v1/accounts/{accountId}/documents` | `documents.list` | apiKeyAuth, bearerAuth, oauth2 (documents:read) |
+| `POST /v1/accounts/{accountId}/documents` | `documents.upload` | apiKeyAuth, bearerAuth, oauth2 (documents:write) |
+| `GET /v1/accounts/{accountId}/documents/search` | `documents.search` | apiKeyAuth, bearerAuth, oauth2 (documents:read) |
+| `GET /v1/documents/statuses` | `documents.getStatuses` | apiKeyAuth, bearerAuth, oauth2 (documents:read) |
+| `GET /v1/documents/{documentId}/retention` | `documents.getRetention` | apiKeyAuth, bearerAuth |
+| `PUT /v1/documents/{documentId}/retention/keep` | `documents.keep` | apiKeyAuth, bearerAuth |
+| `GET /v1/documents/{documentId}` | `documents.details` / `signerDocuments.details` | apiKeyAuth, bearerAuth, signerAccessCode, oauth2 (documents:read) |
+| `PUT /v1/documents/{documentId}/cancel` | `documents.cancel` | apiKeyAuth, bearerAuth, oauth2 (documents:write) |
+| `DELETE /v1/documents/{documentId}` | `documents.delete` | apiKeyAuth, bearerAuth, oauth2 (documents:write) |
+| `PATCH /v1/documents/{documentId}` | `documents.rename` | apiKeyAuth, bearerAuth, oauth2 (documents:write) |
+| `GET /v1/documents/{documentId}/download/{artifactName}` | `documents.download` / `signerDocuments.downloadOriginal` | apiKeyAuth, bearerAuth, signerAccessCode, oauth2 (documents:read) |
 | `GET /v1/documents/{documentSignatureHash}/verify` | `documents.verify` | Public |
-| `GET /v1/accounts/{accountId}/documents/{documentId}/tags` | `documents.listTags` | apiKeyAuth, bearerAuth |
-| `PUT /v1/accounts/{accountId}/documents/{documentId}/tags` | `documents.replaceTags` | apiKeyAuth, bearerAuth |
-| `POST /v1/accounts/{accountId}/documents/{documentId}/tags` | `documents.addTags` | apiKeyAuth, bearerAuth |
-| `DELETE /v1/accounts/{accountId}/documents/{documentId}/tags/{tagId}` | `documents.detachTag` | apiKeyAuth, bearerAuth |
-| `GET /v1/documents/{documentId}/thumbnail` | `documents.thumbnail` | apiKeyAuth, bearerAuth, signerAccessCode |
-| `GET /v1/documents/{documentId}/pages/{pageId}/download` | `documents.downloadPage` | apiKeyAuth, bearerAuth, signerAccessCode |
-| `POST /v1/accounts/{accountId}/templates/{templateId}/documents` | `documents.createFromTemplate` | apiKeyAuth, bearerAuth |
-| `POST /v1/accounts/{accountId}/templates/{templateId}/documents/estimate-cost` | `documents.estimateCostFromTemplate` | apiKeyAuth, bearerAuth |
+| `GET /v1/accounts/{accountId}/documents/{documentId}/tags` | `documents.listTags` | apiKeyAuth, bearerAuth, oauth2 (documents:read) |
+| `PUT /v1/accounts/{accountId}/documents/{documentId}/tags` | `documents.replaceTags` | apiKeyAuth, bearerAuth, oauth2 (documents:write) |
+| `POST /v1/accounts/{accountId}/documents/{documentId}/tags` | `documents.addTags` | apiKeyAuth, bearerAuth, oauth2 (documents:write) |
+| `DELETE /v1/accounts/{accountId}/documents/{documentId}/tags/{tagId}` | `documents.detachTag` | apiKeyAuth, bearerAuth, oauth2 (documents:write) |
+| `GET /v1/documents/{documentId}/thumbnail` | `documents.thumbnail` / `signerDocuments.thumbnail` | apiKeyAuth, bearerAuth, signerAccessCode, oauth2 (documents:read) |
+| `GET /v1/documents/{documentId}/pages/{pageId}/download` | `documents.downloadPage` / `signerDocuments.downloadPage` | apiKeyAuth, bearerAuth, signerAccessCode, oauth2 (documents:read) |
+| `POST /v1/accounts/{accountId}/templates/{templateId}/documents` | `documents.createFromTemplate` | apiKeyAuth, bearerAuth, oauth2 (templates:write) |
+| `POST /v1/accounts/{accountId}/templates/{templateId}/documents/estimate-cost` | `documents.estimateCostFromTemplate` | apiKeyAuth, bearerAuth, oauth2 (templates:write) |
 
 ## Assignments
 
 | Operation | SDK entry point | API security schemes |
 |---|---|---|
-| `GET /v1/assignments` | `assignments.list` | apiKeyAuth, bearerAuth |
-| `POST /v1/documents/{documentId}/assignments` | `assignments.create` | apiKeyAuth, bearerAuth |
-| `POST /v1/documents/{documentId}/assignments/estimate-cost` | `assignments.estimateCost` | apiKeyAuth, bearerAuth |
-| `PUT /v1/documents/{documentId}/assignments/{assignmentId}/signers/{signerId}/resend` | `assignments.resendNotification` | apiKeyAuth, bearerAuth |
-| `POST /v1/documents/{documentId}/assignments/{assignmentId}/signers/{signerId}/estimate-resend-cost` | `assignments.estimateResendCost` | apiKeyAuth, bearerAuth |
-| `PUT /v1/documents/{documentId}/assignments/{assignmentId}/reset-expiration` | `assignments.resetExpiration` | apiKeyAuth, bearerAuth |
-| `GET /v1/documents/{documentId}/assignments/{assignmentId}/signers/{signerId}/identity-verification` | `assignments.getIdentityVerification` | apiKeyAuth, bearerAuth |
+| `GET /v1/assignments` | `assignments.list` | apiKeyAuth, bearerAuth, oauth2 (documents:read) |
+| `POST /v1/documents/{documentId}/assignments` | `assignments.create` | apiKeyAuth, bearerAuth, oauth2 (documents:write) |
+| `POST /v1/documents/{documentId}/assignments/estimate-cost` | `assignments.estimateCost` | apiKeyAuth, bearerAuth, oauth2 (documents:write) |
+| `PUT /v1/documents/{documentId}/assignments/{assignmentId}/signers/{signerId}/resend` | `assignments.resendNotification` | apiKeyAuth, bearerAuth, oauth2 (documents:write) |
+| `POST /v1/documents/{documentId}/assignments/{assignmentId}/signers/{signerId}/estimate-resend-cost` | `assignments.estimateResendCost` | apiKeyAuth, bearerAuth, oauth2 (documents:write) |
+| `PUT /v1/documents/{documentId}/assignments/{assignmentId}/reset-expiration` | `assignments.resetExpiration` | apiKeyAuth, bearerAuth, oauth2 (documents:write) |
+| `GET /v1/documents/{documentId}/assignments/{assignmentId}/signers/{signerId}/identity-verification` | `assignments.getIdentityVerification` | apiKeyAuth, bearerAuth, oauth2 (documents:read) |
 | `GET /v1/documents/{documentId}/assignments/{assignmentId}/signers/{signerId}/identity-verification/images/{name}` | `assignments.downloadIdentityVerificationImage` | apiKeyAuth, bearerAuth |
 | `POST /v1/documents/{documentId}/assignments/{assignmentId}/signers/{signerId}/identity-verification/review` | `assignments.reviewIdentityVerification` | apiKeyAuth, bearerAuth |
-| `GET /v1/documents/{documentId}/assignments/{assignmentId}/whatsapp-notifications` | `assignments.listWhatsappNotifications` | apiKeyAuth, bearerAuth |
+| `GET /v1/documents/{documentId}/assignments/{assignmentId}/whatsapp-notifications` | `assignments.listWhatsappNotifications` | apiKeyAuth, bearerAuth, oauth2 (documents:read) |
 
 ## Authentication
 
@@ -94,12 +100,12 @@ secret; internal token-exchange grants are outside the Android client.
 
 | Operation | SDK entry point | API security schemes |
 |---|---|---|
-| `GET /v1/accounts/{accountId}/contracts` | `contracts.list` | apiKeyAuth, bearerAuth |
-| `GET /v1/accounts/{accountId}/documents/{documentId}/contract` | `contracts.get` | apiKeyAuth, bearerAuth |
-| `PUT /v1/accounts/{accountId}/documents/{documentId}/contract` | `contracts.update` | apiKeyAuth, bearerAuth |
-| `GET /v1/accounts/{accountId}/documents/{documentId}/contract/related` | `contracts.related` | apiKeyAuth, bearerAuth |
-| `POST /v1/accounts/{accountId}/documents/{documentId}/contract/renew` | `contracts.renew` | apiKeyAuth, bearerAuth |
-| `POST /v1/accounts/{accountId}/documents/{documentId}/contract/terminate` | `contracts.terminate` | apiKeyAuth, bearerAuth |
+| `GET /v1/accounts/{accountId}/contracts` | `contracts.list` | apiKeyAuth, bearerAuth, oauth2 (documents:read) |
+| `GET /v1/accounts/{accountId}/documents/{documentId}/contract` | `contracts.get` | apiKeyAuth, bearerAuth, oauth2 (documents:read) |
+| `PUT /v1/accounts/{accountId}/documents/{documentId}/contract` | `contracts.update` | apiKeyAuth, bearerAuth, oauth2 (documents:write) |
+| `GET /v1/accounts/{accountId}/documents/{documentId}/contract/related` | `contracts.related` | apiKeyAuth, bearerAuth, oauth2 (documents:read) |
+| `POST /v1/accounts/{accountId}/documents/{documentId}/contract/renew` | `contracts.renew` | apiKeyAuth, bearerAuth, oauth2 (documents:write) |
+| `POST /v1/accounts/{accountId}/documents/{documentId}/contract/terminate` | `contracts.terminate` | apiKeyAuth, bearerAuth, oauth2 (documents:write) |
 
 ## Embedded Signing
 
@@ -116,31 +122,31 @@ secret; internal token-exchange grants are outside the Android client.
 
 | Operation | SDK entry point | API security schemes |
 |---|---|---|
-| `GET /v1/accounts/{accountId}/envelopes` | `envelopes.list` | apiKeyAuth, bearerAuth |
-| `POST /v1/accounts/{accountId}/envelopes` | `envelopes.create` | apiKeyAuth, bearerAuth |
-| `POST /v1/accounts/{accountId}/envelopes/estimate-cost` | `envelopes.estimateCost` | apiKeyAuth, bearerAuth |
-| `GET /v1/accounts/{accountId}/envelopes/{envelopeId}` | `envelopes.get` | apiKeyAuth, bearerAuth |
-| `DELETE /v1/accounts/{accountId}/envelopes/{envelopeId}` | `envelopes.delete` | apiKeyAuth, bearerAuth |
-| `PATCH /v1/accounts/{accountId}/envelopes/{envelopeId}` | `envelopes.update` | apiKeyAuth, bearerAuth |
-| `GET /v1/accounts/{accountId}/envelopes/{envelopeId}/activities` | `envelopes.activities` | apiKeyAuth, bearerAuth |
-| `GET /v1/accounts/{accountId}/envelopes/{envelopeId}/download/{artifactName}` | `envelopes.download` | apiKeyAuth, bearerAuth |
-| `PUT /v1/accounts/{accountId}/envelopes/{envelopeId}/cancel` | `envelopes.cancel` | apiKeyAuth, bearerAuth |
-| `PUT /v1/accounts/{accountId}/envelopes/{envelopeId}/signers/{signerId}/resend` | `envelopes.resendNotification` | apiKeyAuth, bearerAuth |
-| `POST /v1/accounts/{accountId}/envelopes/{envelopeId}/documents` | `envelopes.addDocument` | apiKeyAuth, bearerAuth |
-| `DELETE /v1/accounts/{accountId}/envelopes/{envelopeId}/documents/{documentId}` | `envelopes.removeDocument` | apiKeyAuth, bearerAuth |
+| `GET /v1/accounts/{accountId}/envelopes` | `envelopes.list` | apiKeyAuth, bearerAuth, oauth2 (documents:read) |
+| `POST /v1/accounts/{accountId}/envelopes` | `envelopes.create` | apiKeyAuth, bearerAuth, oauth2 (documents:write) |
+| `POST /v1/accounts/{accountId}/envelopes/estimate-cost` | `envelopes.estimateCost` | apiKeyAuth, bearerAuth, oauth2 (documents:write) |
+| `GET /v1/accounts/{accountId}/envelopes/{envelopeId}` | `envelopes.get` | apiKeyAuth, bearerAuth, oauth2 (documents:read) |
+| `DELETE /v1/accounts/{accountId}/envelopes/{envelopeId}` | `envelopes.delete` | apiKeyAuth, bearerAuth, oauth2 (documents:write) |
+| `PATCH /v1/accounts/{accountId}/envelopes/{envelopeId}` | `envelopes.update` | apiKeyAuth, bearerAuth, oauth2 (documents:write) |
+| `GET /v1/accounts/{accountId}/envelopes/{envelopeId}/activities` | `envelopes.activities` | apiKeyAuth, bearerAuth, oauth2 (documents:read) |
+| `GET /v1/accounts/{accountId}/envelopes/{envelopeId}/download/{artifactName}` | `envelopes.download` | apiKeyAuth, bearerAuth, oauth2 (documents:read) |
+| `PUT /v1/accounts/{accountId}/envelopes/{envelopeId}/cancel` | `envelopes.cancel` | apiKeyAuth, bearerAuth, oauth2 (documents:write) |
+| `PUT /v1/accounts/{accountId}/envelopes/{envelopeId}/signers/{signerId}/resend` | `envelopes.resendNotification` | apiKeyAuth, bearerAuth, oauth2 (documents:write) |
+| `POST /v1/accounts/{accountId}/envelopes/{envelopeId}/documents` | `envelopes.addDocument` | apiKeyAuth, bearerAuth, oauth2 (documents:write) |
+| `DELETE /v1/accounts/{accountId}/envelopes/{envelopeId}/documents/{documentId}` | `envelopes.removeDocument` | apiKeyAuth, bearerAuth, oauth2 (documents:write) |
 
 ## Fields
 
 | Operation | SDK entry point | API security schemes |
 |---|---|---|
-| `GET /v1/accounts/{accountId}/fields` | `fields.list` | apiKeyAuth, bearerAuth |
-| `POST /v1/accounts/{accountId}/fields` | `fields.create` | apiKeyAuth, bearerAuth |
-| `GET /v1/accounts/{accountId}/fields/{fieldId}` | `fields.get` | apiKeyAuth, bearerAuth |
-| `PUT /v1/accounts/{accountId}/fields/{fieldId}` | `fields.update` | apiKeyAuth, bearerAuth |
-| `DELETE /v1/accounts/{accountId}/fields/{fieldId}` | `fields.delete` | apiKeyAuth, bearerAuth |
-| `POST /v1/accounts/{accountId}/fields/{fieldId}/validate` | `fields.validate / validateAsSigner` | apiKeyAuth, bearerAuth, signerAccessCode |
-| `POST /v1/accounts/{accountId}/fields/validate-multiple` | `fields.validateMultiple / validateMultipleAsSigner` | apiKeyAuth, bearerAuth, signerAccessCode |
-| `GET /v1/field-types` | `fields.listTypes` | apiKeyAuth, bearerAuth |
+| `GET /v1/accounts/{accountId}/fields` | `fields.list` | apiKeyAuth, bearerAuth, oauth2 (documents:read) |
+| `POST /v1/accounts/{accountId}/fields` | `fields.create` | apiKeyAuth, bearerAuth, oauth2 (documents:write) |
+| `GET /v1/accounts/{accountId}/fields/{fieldId}` | `fields.get` | apiKeyAuth, bearerAuth, oauth2 (documents:read) |
+| `PUT /v1/accounts/{accountId}/fields/{fieldId}` | `fields.update` | apiKeyAuth, bearerAuth, oauth2 (documents:write) |
+| `DELETE /v1/accounts/{accountId}/fields/{fieldId}` | `fields.delete` | apiKeyAuth, bearerAuth, oauth2 (documents:write) |
+| `POST /v1/accounts/{accountId}/fields/{fieldId}/validate` | `fields.validate / validateAsSigner` | apiKeyAuth, bearerAuth, signerAccessCode, oauth2 (documents:write) |
+| `POST /v1/accounts/{accountId}/fields/validate-multiple` | `fields.validateMultiple / validateMultipleAsSigner` | apiKeyAuth, bearerAuth, signerAccessCode, oauth2 (documents:write) |
+| `GET /v1/field-types` | `fields.listTypes` | apiKeyAuth, bearerAuth, oauth2 (documents:read) |
 
 ## Users
 
@@ -159,7 +165,7 @@ secret; internal token-exchange grants are outside the Android client.
 |---|---|---|
 | `POST /v1/oauth/token` | `oauth.exchangeCode / refresh` | Public |
 | `POST /v1/oauth/revoke` | `oauth.revoke` | Public |
-| `GET /v1/oauth/userinfo` | `oauth.userInfo` | apiKeyAuth, bearerAuth |
+| `GET /v1/oauth/userinfo` | `oauth.userInfo` | oauth2 (openid) |
 | `GET /.well-known/oauth-protected-resource` | `oauth.protectedResourceMetadata` | Public |
 
 ## Signing
@@ -191,53 +197,54 @@ secret; internal token-exchange grants are outside the Android client.
 | `GET /v1/signers/{signerId}/documents/{documentId}/download/{artifactName}` | `signerDocuments.download` | signerAccessCode |
 | `POST /v1/sign/certified-copy` | `signerDocuments.resendCertifiedCopy` | signerAccessCode |
 | `GET /v1/signers/downloads/{token}` | `signerDocuments.downloadCertifiedCopy` | Public |
+| `GET /v1/signers/downloads/{token}/pades` | `signerDocuments.downloadCertifiedCopy(token, pades = true)` | Public |
 | `POST /v1/signers/downloads/{token}/resend` | `signerDocuments.resendCertifiedCopyByToken` | Public |
 
 ## Signers
 
 | Operation | SDK entry point | API security schemes |
 |---|---|---|
-| `GET /v1/accounts/{accountId}/signers` | `signers.list` | apiKeyAuth, bearerAuth |
-| `POST /v1/accounts/{accountId}/signers` | `signers.create` | apiKeyAuth, bearerAuth |
-| `GET /v1/accounts/{accountId}/signers/{signerId}` | `signers.get` | apiKeyAuth, bearerAuth |
-| `PUT /v1/accounts/{accountId}/signers/{signerId}` | `signers.update` | apiKeyAuth, bearerAuth |
-| `DELETE /v1/accounts/{accountId}/signers/{signerId}` | `signers.delete` | apiKeyAuth, bearerAuth |
+| `GET /v1/accounts/{accountId}/signers` | `signers.list` | apiKeyAuth, bearerAuth, oauth2 (documents:read) |
+| `POST /v1/accounts/{accountId}/signers` | `signers.create` | apiKeyAuth, bearerAuth, oauth2 (documents:write) |
+| `GET /v1/accounts/{accountId}/signers/{signerId}` | `signers.get` | apiKeyAuth, bearerAuth, oauth2 (documents:read) |
+| `PUT /v1/accounts/{accountId}/signers/{signerId}` | `signers.update` | apiKeyAuth, bearerAuth, oauth2 (documents:write) |
+| `DELETE /v1/accounts/{accountId}/signers/{signerId}` | `signers.delete` | apiKeyAuth, bearerAuth, oauth2 (documents:write) |
 
 ## Tags
 
 | Operation | SDK entry point | API security schemes |
 |---|---|---|
-| `GET /v1/accounts/{accountId}/tags` | `tags.list` | apiKeyAuth, bearerAuth |
-| `POST /v1/accounts/{accountId}/tags` | `tags.create` | apiKeyAuth, bearerAuth |
-| `PUT /v1/accounts/{accountId}/tags/{tagId}` | `tags.update` | apiKeyAuth, bearerAuth |
-| `DELETE /v1/accounts/{accountId}/tags/{tagId}` | `tags.delete` | apiKeyAuth, bearerAuth |
+| `GET /v1/accounts/{accountId}/tags` | `tags.list` | apiKeyAuth, bearerAuth, oauth2 (documents:read) |
+| `POST /v1/accounts/{accountId}/tags` | `tags.create` | apiKeyAuth, bearerAuth, oauth2 (documents:write) |
+| `PUT /v1/accounts/{accountId}/tags/{tagId}` | `tags.update` | apiKeyAuth, bearerAuth, oauth2 (documents:write) |
+| `DELETE /v1/accounts/{accountId}/tags/{tagId}` | `tags.delete` | apiKeyAuth, bearerAuth, oauth2 (documents:write) |
 
 ## Templates
 
 | Operation | SDK entry point | API security schemes |
 |---|---|---|
-| `GET /v1/accounts/{accountId}/templates` | `templates.list` | apiKeyAuth, bearerAuth |
+| `GET /v1/accounts/{accountId}/templates` | `templates.list` | apiKeyAuth, bearerAuth, oauth2 (templates:read) |
 | `GET /v1/accounts/{accountId}/templates/{templateId}` | `templates.get` | apiKeyAuth, bearerAuth |
 
 ## Webhooks
 
 | Operation | SDK entry point | API security schemes |
 |---|---|---|
-| `GET /v1/accounts/{accountId}/webhooks/subscriptions` | `webhooks.get` | apiKeyAuth, bearerAuth |
-| `PUT /v1/accounts/{accountId}/webhooks/subscriptions` | `webhooks.register` | apiKeyAuth, bearerAuth |
-| `PUT /v1/accounts/{accountId}/webhooks/inactivate` | `webhooks.inactivate` | apiKeyAuth, bearerAuth |
-| `GET /v1/webhooks/event-types` | `webhooks.listEventTypes` | apiKeyAuth, bearerAuth |
-| `GET /v1/accounts/{accountId}/webhooks` | `webhooks.listDispatches` | apiKeyAuth, bearerAuth |
-| `POST /v1/accounts/{accountId}/webhooks/{historyId}/retry` | `webhooks.retryDispatch` | apiKeyAuth, bearerAuth |
-| `GET /v1/accounts/{accountId}/webhooks/endpoints` | `webhooks.listEndpoints` | apiKeyAuth, bearerAuth |
-| `POST /v1/accounts/{accountId}/webhooks/endpoints` | `webhooks.createEndpoint` | apiKeyAuth, bearerAuth |
-| `DELETE /v1/accounts/{accountId}/webhooks/endpoints` | `webhooks.deleteEndpointByUrl` | apiKeyAuth, bearerAuth |
-| `GET /v1/accounts/{accountId}/webhooks/endpoints/{endpointId}` | `webhooks.getEndpoint` | apiKeyAuth, bearerAuth |
-| `PUT /v1/accounts/{accountId}/webhooks/endpoints/{endpointId}` | `webhooks.updateEndpoint` | apiKeyAuth, bearerAuth |
-| `DELETE /v1/accounts/{accountId}/webhooks/endpoints/{endpointId}` | `webhooks.deleteEndpoint` | apiKeyAuth, bearerAuth |
+| `GET /v1/accounts/{accountId}/webhooks/subscriptions` | `webhooks.get` | apiKeyAuth, bearerAuth, oauth2 (account:read) |
+| `PUT /v1/accounts/{accountId}/webhooks/subscriptions` | `webhooks.register` | apiKeyAuth, bearerAuth, oauth2 (webhooks:write) |
+| `PUT /v1/accounts/{accountId}/webhooks/inactivate` | `webhooks.inactivate` | apiKeyAuth, bearerAuth, oauth2 (webhooks:write) |
+| `GET /v1/webhooks/event-types` | `webhooks.listEventTypes` | apiKeyAuth, bearerAuth, oauth2 (documents:read) |
+| `GET /v1/accounts/{accountId}/webhooks` | `webhooks.listDispatches` | apiKeyAuth, bearerAuth, oauth2 (documents:read) |
+| `POST /v1/accounts/{accountId}/webhooks/{historyId}/retry` | `webhooks.retryDispatch` | apiKeyAuth, bearerAuth, oauth2 (webhooks:write) |
+| `GET /v1/accounts/{accountId}/webhooks/endpoints` | `webhooks.listEndpoints` | apiKeyAuth, bearerAuth, oauth2 (account:read) |
+| `POST /v1/accounts/{accountId}/webhooks/endpoints` | `webhooks.createEndpoint` | apiKeyAuth, bearerAuth, oauth2 (webhooks:write) |
+| `DELETE /v1/accounts/{accountId}/webhooks/endpoints` | `webhooks.deleteEndpointByUrl` | apiKeyAuth, bearerAuth, oauth2 (webhooks:write) |
+| `GET /v1/accounts/{accountId}/webhooks/endpoints/{endpointId}` | `webhooks.getEndpoint` | apiKeyAuth, bearerAuth, oauth2 (account:read) |
+| `PUT /v1/accounts/{accountId}/webhooks/endpoints/{endpointId}` | `webhooks.updateEndpoint` | apiKeyAuth, bearerAuth, oauth2 (webhooks:write) |
+| `DELETE /v1/accounts/{accountId}/webhooks/endpoints/{endpointId}` | `webhooks.deleteEndpoint` | apiKeyAuth, bearerAuth, oauth2 (webhooks:write) |
 | `GET /v1/accounts/{accountId}/webhooks/endpoints/{endpointId}/secret` | `webhooks.getEndpointSecret` | apiKeyAuth, bearerAuth |
-| `POST /v1/accounts/{accountId}/webhooks/endpoints/{endpointId}/secret/rotate` | `webhooks.rotateEndpointSecret` | apiKeyAuth, bearerAuth |
-| `POST /v1/accounts/{accountId}/webhooks/endpoints/{endpointId}/test` | `webhooks.testEndpoint` | apiKeyAuth, bearerAuth |
+| `POST /v1/accounts/{accountId}/webhooks/endpoints/{endpointId}/secret/rotate` | `webhooks.rotateEndpointSecret` | apiKeyAuth, bearerAuth, oauth2 (webhooks:write) |
+| `POST /v1/accounts/{accountId}/webhooks/endpoints/{endpointId}/test` | `webhooks.testEndpoint` | apiKeyAuth, bearerAuth, oauth2 (webhooks:write) |
 
 ## Additional integration behavior
 
@@ -253,29 +260,30 @@ These operations are part of the live contract.
 
 | Operation | SDK entry point | API security schemes |
 |---|---|---|
-| `GET /v1/documents/{documentId}/signer-capacities` | `assignments.getSignerCapacities` | apiKeyAuth, bearerAuth |
-| `GET /v1/documents/{documentId}/notification-history` | `assignments.getNotificationHistory` | apiKeyAuth, bearerAuth |
-| `POST /v1/documents/{documentId}/scheduled-sends` | `assignments.schedule` | apiKeyAuth, bearerAuth |
-| `POST /v1/accounts/{accountId}/scheduled-sends` | `assignments.scheduleEnvelope` | apiKeyAuth, bearerAuth |
-| `GET /v1/accounts/{accountId}/scheduled-sends` | `assignments.listScheduledSends` | apiKeyAuth, bearerAuth |
-| `PUT /v1/accounts/{accountId}/scheduled-sends/{scheduledSendId}/cancel` | `assignments.cancelScheduledSend` | apiKeyAuth, bearerAuth |
-| `PUT /v1/accounts/{accountId}/scheduled-sends/{scheduledSendId}/send` | `assignments.sendScheduledNow` | apiKeyAuth, bearerAuth |
+| `GET /v1/documents/{documentId}/signer-capacities` | `assignments.getSignerCapacities` | apiKeyAuth, bearerAuth, oauth2 (documents:read) |
+| `GET /v1/documents/{documentId}/notification-history` | `assignments.getNotificationHistory` | apiKeyAuth, bearerAuth, oauth2 (documents:read) |
+| `POST /v1/documents/{documentId}/scheduled-sends` | `assignments.schedule` | apiKeyAuth, bearerAuth, oauth2 (documents:write) |
+| `POST /v1/accounts/{accountId}/scheduled-sends` | `assignments.scheduleEnvelope` | apiKeyAuth, bearerAuth, oauth2 (documents:write) |
+| `GET /v1/accounts/{accountId}/scheduled-sends` | `assignments.listScheduledSends` | apiKeyAuth, bearerAuth, oauth2 (documents:read, documents:write) |
+| `PUT /v1/accounts/{accountId}/scheduled-sends/{scheduledSendId}/cancel` | `assignments.cancelScheduledSend` | apiKeyAuth, bearerAuth, oauth2 (documents:write) |
+| `PUT /v1/accounts/{accountId}/scheduled-sends/{scheduledSendId}/send` | `assignments.sendScheduledNow` | apiKeyAuth, bearerAuth, oauth2 (documents:write) |
 | `GET /v1/documents/{documentId}/watchers` | `documents.listWatchers` | apiKeyAuth, bearerAuth |
 | `PUT /v1/documents/{documentId}/watchers` | `documents.setWatchers` | apiKeyAuth, bearerAuth |
-| `POST /v1/accounts/{accountId}/envelopes/{envelopeId}/signers/{signerId}/estimate-resend-cost` | `envelopes.estimateResendCost` | apiKeyAuth, bearerAuth |
+| `POST /v1/accounts/{accountId}/envelopes/{envelopeId}/signers/{signerId}/estimate-resend-cost` | `envelopes.estimateResendCost` | apiKeyAuth, bearerAuth, oauth2 (documents:write) |
 
 ## Teams
 
 | Operation | SDK entry point | API security schemes |
 |---|---|---|
-| `GET /v1/accounts/{accountId}/teams` | `teams.list` | apiKeyAuth, bearerAuth |
-| `POST /v1/accounts/{accountId}/teams` | `teams.create` | apiKeyAuth, bearerAuth |
-| `PUT /v1/accounts/{accountId}/teams/{teamId}` | `teams.update` | apiKeyAuth, bearerAuth |
-| `DELETE /v1/accounts/{accountId}/teams/{teamId}` | `teams.delete` | apiKeyAuth, bearerAuth |
-| `PUT /v1/accounts/{accountId}/teams/{teamId}/move` | `teams.moveAll` | apiKeyAuth, bearerAuth |
-| `POST /v1/accounts/{accountId}/teams/{teamId}/members` | `teams.addMembers` | apiKeyAuth, bearerAuth |
-| `DELETE /v1/accounts/{accountId}/teams/{teamId}/members/{userId}` | `teams.removeMember` | apiKeyAuth, bearerAuth |
+| `GET /v1/accounts/{accountId}/teams` | `teams.list` | apiKeyAuth, bearerAuth, oauth2 (teams:read) |
+| `POST /v1/accounts/{accountId}/teams` | `teams.create` | apiKeyAuth, bearerAuth, oauth2 (teams:write) |
+| `PUT /v1/accounts/{accountId}/teams/{teamId}` | `teams.update` | apiKeyAuth, bearerAuth, oauth2 (teams:write) |
+| `DELETE /v1/accounts/{accountId}/teams/{teamId}` | `teams.delete` | apiKeyAuth, bearerAuth, oauth2 (teams:write) |
+| `PUT /v1/accounts/{accountId}/teams/{teamId}/move` | `teams.moveAll` | apiKeyAuth, bearerAuth, oauth2 (teams:write) |
+| `POST /v1/accounts/{accountId}/teams/{teamId}/members` | `teams.addMembers` | apiKeyAuth, bearerAuth, oauth2 (teams:write) |
+| `DELETE /v1/accounts/{accountId}/teams/{teamId}/members/{userId}` | `teams.removeMember` | apiKeyAuth, bearerAuth, oauth2 (teams:write) |
 | `GET /v1/accounts/{accountId}/members/{userId}/credentials` | `teams.getCredentialReach` | apiKeyAuth, bearerAuth |
 | `PUT /v1/accounts/{accountId}/members/{userId}/credentials` | `teams.updateCredentialReach` | apiKeyAuth, bearerAuth |
-| `PUT /v1/documents/{documentId}/team` | `teams.moveDocument` | apiKeyAuth, bearerAuth |
-| `PUT /v1/accounts/{accountId}/envelopes/{envelopeId}/team` | `teams.moveEnvelope` | apiKeyAuth, bearerAuth |
+| `PUT /v1/documents/{documentId}/team` | `teams.moveDocument` | apiKeyAuth, bearerAuth, oauth2 (documents:write) |
+| `PUT /v1/accounts/{accountId}/envelopes/{envelopeId}/team` | `teams.moveEnvelope` | apiKeyAuth, bearerAuth, oauth2 (documents:write) |
+| `PUT /v1/accounts/{accountId}/templates/{templateId}/team` | `teams.moveTemplate` | apiKeyAuth, bearerAuth, oauth2 (templates:write) |

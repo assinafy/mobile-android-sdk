@@ -54,7 +54,11 @@ data class DocumentVerification(
     @SerializedName("agreement_code") val agreementCode: String? = null,
     /** Time of the first certification event; null for some historical documents. */
     @SerializedName("certificated_at") val certificatedAt: String? = null,
-)
+) {
+    /** Retention erasure timestamp. Hash verification remains available. */
+    @SerializedName("erased_at")
+    val erasedAt: String? = null
+}
 
 /**
  * Non-sensitive document information returned before a signer authenticates.
@@ -215,6 +219,18 @@ data class DocumentDetails(
     @SerializedName("is_signer_access_closed") val isSignerAccessClosed: Boolean? = null,
     @SerializedName("certified_copy") val certifiedCopy: CertifiedCopy? = null,
 ) {
+    /** Whether every signer must scroll to the end before signing. */
+    @SerializedName("require_scroll_to_end")
+    val requireScrollToEnd: Boolean? = null
+
+    /** Whether all signatures are complete and certification is queued, when requested in search. */
+    @SerializedName("awaiting_certification")
+    val awaitingCertification: Boolean? = null
+
+    /** Whether this signer code may currently read the listed document. */
+    @SerializedName("is_readable")
+    val isReadable: Boolean? = null
+
     /** Team identifier when filed under a team, otherwise null. */
     @SerializedName("team_id")
     val teamId: String? = null

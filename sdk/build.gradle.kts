@@ -3,15 +3,15 @@ import org.jetbrains.kotlin.gradle.dsl.JvmDefaultMode
 
 plugins {
     id("com.android.library")
-    id("org.jetbrains.dokka") version "2.3.0"
-    id("org.jlleitschuh.gradle.ktlint") version "15.0.0"
+    id("org.jetbrains.dokka") version "2.3.1"
+    id("org.jlleitschuh.gradle.ktlint") version "15.0.1"
     `maven-publish`
     signing
 }
 
 group = "com.assinafy"
 // Honor a release-automation -Pversion override and otherwise use the released version.
-version = (findProperty("version") as String?)?.takeIf { it.isNotBlank() && it != "unspecified" } ?: "2.14.0"
+version = (findProperty("version") as String?)?.takeIf { it.isNotBlank() && it != "unspecified" } ?: "2.15.0"
 
 val okHttpVersion = "5.5.1"
 // Gson 2.15 requires Android API 24; retain API 21 compatibility.

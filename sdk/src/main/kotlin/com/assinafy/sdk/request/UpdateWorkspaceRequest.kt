@@ -17,4 +17,8 @@ data class UpdateWorkspaceRequest(
     @Deprecated("Not in the current OpenAPI update schema; retained for live compatibility")
     @SerializedName("secondary_color") val secondaryColor: String? = null,
     @SerializedName("notification_sender_type") val notificationSenderType: String? = null,
-)
+) {
+    /** Whether members must enable MFA for first-party logins. */
+    @SerializedName("require_mfa")
+    var requireMfa: Boolean? = null
+}

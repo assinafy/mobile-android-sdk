@@ -4,19 +4,24 @@ import com.assinafy.sdk.Logger
 import com.assinafy.sdk.NoOpLogger
 import com.assinafy.sdk.NotificationEvent
 import com.assinafy.sdk.NotificationSenderType
+import com.assinafy.sdk.RetentionPeriod
 import com.assinafy.sdk.exceptions.ValidationException
 import com.assinafy.sdk.http.ApiHttpClient
 import com.assinafy.sdk.models.AccountIdentity
 import com.assinafy.sdk.models.AccountIdentityAddress
 import com.assinafy.sdk.models.AccountTheme
 import com.assinafy.sdk.models.AccountUsage
+import com.assinafy.sdk.models.DocumentRetention
+import com.assinafy.sdk.models.DocumentRetentionSetting
 import com.assinafy.sdk.models.DocumentStatsGranularity
 import com.assinafy.sdk.models.DocumentStatsRow
+import com.assinafy.sdk.models.HiddenDocument
 import com.assinafy.sdk.models.NotificationPolicy
 import com.assinafy.sdk.models.PaginatedResult
 import com.assinafy.sdk.models.Workspace
 import com.assinafy.sdk.models.WorkspaceListItem
 import com.assinafy.sdk.request.CreateWorkspaceRequest
+import com.assinafy.sdk.request.ListParams
 import com.assinafy.sdk.request.UpdateAccountIdentityRequest
 import com.assinafy.sdk.request.UpdateWorkspaceRequest
 import com.assinafy.sdk.util.requireValidEmail
@@ -167,6 +172,7 @@ class WorkspaceResource internal constructor(
      *   "name": "Example",
      *   "primary_color": null,
      *   "secondary_color": null,
+     *   "require_mfa": false,
      *   "notification_sender_type": "User",
      *   "roles": ["owner"],
      *   "is_delete_allowed": true,
@@ -251,6 +257,7 @@ class WorkspaceResource internal constructor(
      *   "name": "Example",
      *   "primary_color": null,
      *   "secondary_color": null,
+     *   "require_mfa": false,
      *   "notification_sender_type": "User",
      *   "roles": ["owner"],
      *   "is_delete_allowed": true,
@@ -279,6 +286,7 @@ class WorkspaceResource internal constructor(
      *   "name": "Acme Inc.",
      *   "primary_color": "aabbcc",
      *   "secondary_color": "112233",
+     *   "require_mfa": false,
      *   "notification_sender_type": "User",
      *   "roles": [
      *     "example"
@@ -292,6 +300,7 @@ class WorkspaceResource internal constructor(
      *     "VerificationIdDocumentFaceMatchBasic": false,
      *     "WhatsappNotification": true,
      *     "VerificationBypass": false,
+     *     "Teams": true,
      *     "Embed": false
      *   },
      *   "created_at": "2026-06-03T03:54:16Z"
@@ -312,12 +321,13 @@ class WorkspaceResource internal constructor(
      * `{"name":"Acme Inc.","notification_sender_type":"Account"}`. Response `data` is the complete
      * updated account documented by [get].
      *
-     * Wire operation: `PUT /v1/accounts/{accountId}`.
+     * Wire operation: `PUT /v1/accounts/{accountId}`. Only owners with MFA enabled may enable require_mfa.
      *
      * Request body (`application/json`; optional members may be omitted):
      * ```json
      * {
      *   "name": "Example",
+     *   "require_mfa": false,
      *   "notification_sender_type": "User"
      * }
      * ```
@@ -330,6 +340,7 @@ class WorkspaceResource internal constructor(
      *   "name": "Example",
      *   "primary_color": null,
      *   "secondary_color": null,
+     *   "require_mfa": false,
      *   "notification_sender_type": "User",
      *   "roles": ["owner"],
      *   "is_delete_allowed": true,
@@ -354,6 +365,7 @@ class WorkspaceResource internal constructor(
         validateColor(request.secondaryColor, "Secondary color")
         val body = buildMap<String, Any> {
             request.name?.let { put("name", it.trim()) }
+            request.requireMfa?.let { put("require_mfa", it) }
             request.notificationSenderType?.let { put("notification_sender_type", it) }
             @Suppress("DEPRECATION")
             request.primaryColor?.let { put("primary_color", it) }
@@ -453,8 +465,7 @@ class WorkspaceResource internal constructor(
      * (`POST /accounts/{accountId}/logo`).
      *
      * Request body: `multipart/form-data` with one `file` part carrying the image bytes and
-     * [contentType]. Response is the success envelope with no `data` payload:
-     * `{"status":200,"message":""}`.
+     * [contentType]. Returns Unit after a successful upload. The server reports the stored file version.
      *
      * Wire operation: `POST /v1/accounts/{accountId}/logo`.
      *
@@ -469,7 +480,8 @@ class WorkspaceResource internal constructor(
      * ```json
      * {
      *   "status": 200,
-     *   "message": "example"
+     *   "message": "OK",
+     *   "data": {"mime_type":"image/png","version":1,"updated_at":"2026-01-01T00:00:00Z"}
      * }
      * ```
      *
@@ -741,4 +753,82 @@ class WorkspaceResource internal constructor(
             http.put("/accounts/$id/notification-policy", toJson(body))
         }
     }
+
+    /**
+     * Reads the retention period as an owner on an eligible plan. Null disables new hidings.
+     *
+     * Wire operation: `GET /v1/accounts/{accountId}/document-retention`.
+     *
+     * Request body: none.
+     *
+     * Response 200 `data`
+     * ```json
+     * {"period":"P12M"}
+     * ```
+     */
+    suspend fun getDocumentRetention(accountId: String): DocumentRetentionSetting =
+        call("Failed to read retention", DocumentRetentionSetting::class.java) {
+            http.get(retentionPath(accountId))
+        }
+
+    /**
+     * Owners can set a [RetentionPeriod] or pass null to disable new hidings. Applies to existing finished documents too.
+     * Owners get seven days’ notice. Already hidden documents still face erasure thirty days after hiding unless restored.
+     *
+     * Wire operation: `PUT /v1/accounts/{accountId}/document-retention`.
+     *
+     * Request body
+     * ```json
+     * {"period":null}
+     * ```
+     *
+     * Response 200 `data`
+     * ```json
+     * {"period":null}
+     * ```
+     */
+    suspend fun setDocumentRetention(accountId: String, period: String?): DocumentRetentionSetting {
+        if (period != null && period !in RetentionPeriod.ALL) throw ValidationException("Unsupported retention period")
+        return call("Failed to change retention", DocumentRetentionSetting::class.java) {
+            http.put(retentionPath(accountId), toJsonAllowNulls(DocumentRetentionSetting(period)))
+        }
+    }
+
+    /**
+     * Lists restorable documents as an owner, most recently hidden first. Supports page and per-page (1–100).
+     *
+     * Wire operation: `GET /v1/accounts/{accountId}/document-retention/hidden`.
+     *
+     * Request body: none.
+     *
+     * Response 200 `data`
+     * ```json
+     * [{"id":"doc-1","name":"Agreement.pdf","hidden_on":"2027-01-08","erases_on":"2027-02-07"}]
+     * ```
+     */
+    suspend fun listHiddenDocuments(accountId: String, params: ListParams = ListParams()): PaginatedResult<HiddenDocument> =
+        callList("Failed to list hidden documents", HiddenDocument::class.java) {
+            http.get(retentionPath(accountId) + "/hidden", ListParams(params.page, params.perPage).toQueryMap())
+        }
+
+    /**
+     * Restores and permanently keeps a retention-hidden document in its original team. Owners only.
+     * Erasure in progress returns 410. Member deletions return 404.
+     *
+     * Wire operation: `PUT /v1/accounts/{accountId}/document-retention/hidden/{documentId}/restore`.
+     *
+     * Request body: none.
+     *
+     * Response 200 `data`
+     * ```json
+     * {"deletes_on":null,"kept":true}
+     * ```
+     */
+    suspend fun restoreHiddenDocument(accountId: String, documentId: String): DocumentRetention =
+        call("Failed to restore hidden document", DocumentRetention::class.java) {
+            val id = pathSegment(requireId(documentId, "Document ID"))
+            http.put(retentionPath(accountId) + "/hidden/$id/restore")
+        }
+
+    private fun retentionPath(accountId: String): String = "/accounts/${pathSegment(requireId(accountId, "Account ID"))}/document-retention"
 }
