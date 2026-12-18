@@ -4,7 +4,7 @@ import org.jetbrains.kotlin.gradle.dsl.JvmDefaultMode
 plugins {
     id("com.android.library")
     id("org.jetbrains.dokka") version "2.3.0"
-    id("org.jlleitschuh.gradle.ktlint") version "15.0.0"
+    id("org.jlleitschuh.gradle.ktlint") version "15.0.1"
     `maven-publish`
     signing
 }
