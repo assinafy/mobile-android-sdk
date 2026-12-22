@@ -1,129 +1,134 @@
 package com.assinafy.sdk.util
 
 import com.assinafy.sdk.AssignmentMethod
-import com.assinafy.sdk.SignerCapacity
+import com.assinafy.sdk.NotificationMethod
+import com.assinafy.sdk.VerificationMethod
 import com.assinafy.sdk.exceptions.ValidationException
+import com.assinafy.sdk.request.AssignmentFieldPlacement
 import com.assinafy.sdk.request.CreateAssignmentRequest
 import com.assinafy.sdk.request.SignerReference
 
 internal object AssignmentValidation {
-    fun normalise(
-        request: CreateAssignmentRequest,
-        estimate: Boolean = false,
-    ): Map<String, Any?> {
-        val signers = request.signers.map { ref -> normaliseRef(ref, estimate) }
-        return buildMap {
-            put("method", ApiValidator.requireNonBlank(request.method, "Assignment method"))
-            put("signers", signers)
-            request.entries?.let { entries ->
-                put(
-                    "entries",
-                    entries.map { entry ->
-                        entry.copy(
-                            pageId = entry.pageId.trim(),
-                            fields = entry.fields.map { field ->
-                                field.copy(signerId = field.signerId.trim(), fieldId = field.fieldId.trim())
-                            },
-                        )
-                    },
-                )
+    /** Retains the validation entry point for Java callers compiled before 2.16. */
+    fun validateRequest(request: CreateAssignmentRequest, estimate: Boolean) {
+        normalise(request, estimate)
+    }
+
+    fun normalise(request: CreateAssignmentRequest, estimate: Boolean = false): Map<String, Any?> {
+        ApiValidator.requireCreditCeiling(request.maxTotalCredits)
+        ApiValidator.requireReminderFrequency(request.reminder)
+        val method = ApiValidator.requireNonBlank(request.method, "Assignment method")
+        if (method != AssignmentMethod.VIRTUAL && method != AssignmentMethod.COLLECT) {
+            throw ValidationException("Assignment method must be virtual or collect")
+        }
+        if (request.signers.isEmpty() && (estimate || method == AssignmentMethod.VIRTUAL)) {
+            throw ValidationException("At least one signer is required")
+        }
+        val signers = request.signers.map { signer ->
+            ApiValidator.requireCapacity(signer.signAs)
+            ApiValidator.requireValidSignerChannels(signer.verificationMethod, signer.notificationMethods)
+            ApiValidator.requireEmbeddedMethod(signer.embedded, signer.verificationMethod)
+            if (estimate && signer.id == null && request.approvers.isNullOrEmpty()) {
+                signer
+            } else {
+                signer.copy(id = ApiValidator.requireNonBlank(signer.id, "Signer ID"))
             }
+        }
+        ApiValidator.requireDigitalCertificateVirtualAssignment(method, signers.map(SignerReference::verificationMethod))
+        val entries = request.entries?.map { entry ->
+            entry.copy(
+                pageId = ApiValidator.requireNonBlank(entry.pageId, "Assignment page ID"),
+                fields = entry.fields.map(::normaliseField),
+            )
+        }
+        val fields = entries.orEmpty().flatMap { it.fields }
+        val owners = fields.map { it.signerId }.toSet()
+        val collect = method == AssignmentMethod.COLLECT
+        if (collect && fields.isEmpty()) throw ValidationException("At least one field-placement entry is required for a collect assignment")
+        val byId = signers.groupBy { it.id?.lowercase() }.filterKeys { it != null }
+        for (group in byId.values) {
+            if (group.size > 1) validateCapacities(group, if (collect) fields else emptyList())
+        }
+        if (!estimate && collect && !owners.containsAll(signers.map { it.id })) {
+            throw ValidationException("Every collect assignment signer must own at least one field")
+        }
+        val participants = byId.values.map { it.first() } + signers.filter { it.id == null }
+        ApiValidator.requireValidSigningSteps(participants.map(SignerReference::step))
+        ApiValidator.requireDigitalCertificateStepIsolation(participants.map { it.verificationMethod to it.step })
+
+        val used = byId.keys.filterNotNull().toMutableSet()
+        if (collect) owners.mapTo(used) { it.lowercase() }
+        val approvers = request.approvers?.map { reviewer ->
+            val id = ApiValidator.requireNonBlank(reviewer.id, "Approver ID")
+            if (!used.add(id.lowercase())) throw ValidationException("Approvers must be distinct from each other and all signers")
+            if (reviewer.verificationMethod != VerificationMethod.EMAIL && reviewer.verificationMethod != VerificationMethod.WHATSAPP) {
+                throw ValidationException("Approvers require Email or Whatsapp verification")
+            }
+            reviewer.copy(id = id)
+        }
+        return buildMap {
+            put("method", method)
+            if (signers.isNotEmpty()) put("signers", signers)
+            entries?.let { put("entries", it) }
+            approvers?.let { put("approvers", it) }
+            request.allowHandoff?.let { put("allow_handoff", it) }
             if (!estimate) {
                 request.maxTotalCredits?.let { put("max_total_credits", it) }
                 request.message?.let { put("message", it) }
                 request.expiresAt?.let { put("expires_at", it.trim()) }
                 request.requireScrollToEnd?.let { put("require_scroll_to_end", it) }
                 request.reminder?.let { put("reminder", it) }
-                request.copyReceivers?.let {
-                    put(
-                        "copy_receiver_ids",
-                        it.map { id -> ApiValidator.requireNonBlank(id, "Copy receiver signer ID") },
-                    )
-                }
+                request.copyReceivers?.let { put("copy_receiver_ids", it.map { id -> ApiValidator.requireNonBlank(id, "Copy receiver signer ID") }) }
             }
         }
     }
 
-    private fun normaliseRef(
-        ref: SignerReference,
-        estimate: Boolean,
-    ): Map<String, Any?> {
-        if (!estimate) ApiValidator.requireNonBlank(ref.id, "Signer ID")
-        return buildMap {
-            if (!estimate) ref.id?.trim()?.let { put("id", it) }
-            ref.verificationMethod?.let { put("verification_method", it) }
-            ref.notificationMethods?.let { put("notification_methods", it) }
-            ref.signAs?.let { put("sign_as", it) }
-            if (!estimate) ref.step?.let { put("step", it) }
-            if (!estimate) ref.embedded?.let { put("embedded", it) }
-        }
-    }
-
-    fun validateRequest(
-        request: CreateAssignmentRequest,
-        estimate: Boolean,
-    ) {
-        ApiValidator.requireCreditCeiling(request.maxTotalCredits)
-        ApiValidator.requireReminderFrequency(request.reminder)
-        val method = ApiValidator.requireNonBlank(request.method, "Assignment method")
-        if (method !in setOf(AssignmentMethod.VIRTUAL, AssignmentMethod.COLLECT)) {
-            throw ValidationException("Assignment method must be virtual or collect")
-        }
-        // Required for both methods: creation needs to know who signs, and an estimate is priced
-        // per signer. The contract marks `signers` required only for `virtual`, but the API
-        // answers a signer-less body with 400 "Pelo menos um signatários precisa ser informado."
-        if (request.signers.isEmpty()) {
-            throw ValidationException("At least one signer is required")
-        }
-        ApiValidator.requireDigitalCertificateVirtualAssignment(
-            method,
-            request.signers.map(SignerReference::verificationMethod),
+    private fun SignerReference.signingSettings(): SignerReference {
+        val channel = notificationMethods?.singleOrNull()
+            ?: if (verificationMethod == VerificationMethod.WHATSAPP) NotificationMethod.WHATSAPP else NotificationMethod.EMAIL
+        return copy(
+            verificationMethod = verificationMethod ?: channel,
+            notificationMethods = listOf(channel),
+            embedded = embedded ?: false,
+            signAs = null,
         )
-        if (method == AssignmentMethod.COLLECT && request.entries.isNullOrEmpty()) {
-            throw ValidationException("At least one field-placement entry is required for a collect assignment")
+    }
+
+    private fun validateCapacities(group: List<SignerReference>, fields: List<AssignmentFieldPlacement>) {
+        val first = group.first()
+        val second = group[1]
+        if (group.size != 2 ||
+            first.signAs == null ||
+            second.signAs == null ||
+            first.signAs == second.signAs ||
+            first.signingSettings() != second.signingSettings()
+        ) {
+            throw ValidationException("A repeated signer needs two distinct capacities and matching settings")
         }
-        request.signers.forEach { signer ->
-            if (signer.signAs != null && signer.signAs !in SignerCapacity.ALL) throw ValidationException("Unsupported signer capacity")
-            ApiValidator.requireValidSignerChannels(signer.verificationMethod, signer.notificationMethods)
-            ApiValidator.requireEmbeddedMethod(signer.embedded, signer.verificationMethod)
-        }
-        if (!estimate) {
-            val ids = request.signers.map { ApiValidator.requireNonBlank(it.id, "Signer ID") }
-            if (ids.distinct().size != ids.size) throw ValidationException("Every assignment signer must appear once")
-            ApiValidator.requireValidSigningSteps(request.signers.map(SignerReference::step))
-            ApiValidator.requireDigitalCertificateStepIsolation(
-                request.signers.map { it.verificationMethod to it.step },
-            )
-            if (method == AssignmentMethod.COLLECT) {
-                val fieldSignerIds = request.entries.orEmpty().flatMap { it.fields }.map { ApiValidator.requireNonBlank(it.signerId, "Assignment field signer ID") }.toSet()
-                if (fieldSignerIds != ids.toSet()) {
-                    throw ValidationException("Every collect assignment signer must own at least one field")
-                }
-            }
-            request.entries.orEmpty().forEach { entry ->
-                ApiValidator.requireNonBlank(entry.pageId, "Assignment page ID")
-                entry.fields.forEach { field ->
-                    ApiValidator.requireNonBlank(field.signerId, "Assignment field signer ID")
-                    ApiValidator.requireNonBlank(field.fieldId, "Assignment field ID")
-                    field.displaySettings?.let { settings ->
-                        if (listOf(
-                                settings.left,
-                                settings.top,
-                                settings.width,
-                                settings.height,
-                                settings.fontSize,
-                            ).any { !it.isFinite() } ||
-                            settings.left < 0 ||
-                            settings.top < 0 ||
-                            settings.width <= 0 ||
-                            settings.height <= 0 ||
-                            settings.fontSize <= 0
-                        ) {
-                            throw ValidationException("Invalid assignment field display settings")
-                        }
-                    }
-                }
+        if (fields.isNotEmpty()) {
+            val placed = fields.filter { it.signerId == first.id }.map { it.signAs }.toSet()
+            if (placed != setOf(first.signAs, second.signAs)) {
+                throw ValidationException("Assign every field to a declared capacity and place at least one field per capacity")
             }
         }
+    }
+
+    private fun normaliseField(field: AssignmentFieldPlacement): AssignmentFieldPlacement {
+        ApiValidator.requireCapacity(field.signAs)
+        field.displaySettings?.let { settings ->
+            if (listOf(settings.left, settings.top, settings.width, settings.height, settings.fontSize).any { !it.isFinite() } ||
+                settings.left < 0 ||
+                settings.top < 0 ||
+                settings.width <= 0 ||
+                settings.height <= 0 ||
+                settings.fontSize <= 0
+            ) {
+                throw ValidationException("Invalid assignment field display settings")
+            }
+        }
+        return field.copy(
+            signerId = ApiValidator.requireNonBlank(field.signerId, "Assignment field signer ID"),
+            fieldId = ApiValidator.requireNonBlank(field.fieldId, "Assignment field ID"),
+        ).also { it.signAs = field.signAs }
     }
 }

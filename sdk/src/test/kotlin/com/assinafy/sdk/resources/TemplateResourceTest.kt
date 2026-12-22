@@ -1,5 +1,6 @@
 package com.assinafy.sdk.resources
 
+import com.assinafy.sdk.TemplateStatus
 import com.assinafy.sdk.exceptions.ValidationException
 import com.assinafy.sdk.helper.MockApiHttpClient
 import com.assinafy.sdk.http.HttpRawResponse
@@ -17,9 +18,9 @@ class TemplateResourceTest {
     @Test
     fun `list hits account-scoped templates endpoint and projects documented params`() = runTest {
         val mock = MockApiHttpClient()
-        mock.enqueue(success("""[{"id":"tpl-1","name":"NDA","status":"active","created_at":"2024-01-01"}]"""))
+        mock.enqueue(success("""[{"id":"tpl-1","name":"NDA","status":"Ready","created_at":"2024-01-01"}]"""))
 
-        val result = TemplateResource(mock, "acc").list(ListParams(search = "NDA", perPage = 20, sort = "-updated_at", status = "Ready", tags = listOf("a", "b"), method = "virtual"))
+        val result = TemplateResource(mock, "acc").list(ListParams(search = "NDA", perPage = 20, sort = "-updated_at", status = TemplateStatus.READY, tags = listOf("a", "b"), method = "virtual"))
 
         val call = mock.lastCall()
         assertThat(call.method).isEqualTo("GET")
@@ -39,7 +40,7 @@ class TemplateResourceTest {
         val mock = MockApiHttpClient()
         mock.enqueue(
             success(
-                """{"id":"tpl-1","name":"NDA","status":"active","created_at":"2024-01-01","roles":[{"id":"r1","name":"Signer"}]}""",
+                """{"id":"tpl-1","name":"NDA","status":"Ready","created_at":"2024-01-01","roles":[{"id":"r1","name":"Signer"}]}""",
             ),
         )
 
@@ -53,7 +54,7 @@ class TemplateResourceTest {
     @Test
     fun `get encodes the template id`() = runTest {
         val mock = MockApiHttpClient()
-        mock.enqueue(success("""{"id":"a b","name":"X","status":"active","created_at":"2024-01-01"}"""))
+        mock.enqueue(success("""{"id":"a b","name":"X","status":"Ready","created_at":"2024-01-01"}"""))
 
         TemplateResource(mock, "acc").get("a b")
 

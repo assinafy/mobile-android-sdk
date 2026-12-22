@@ -247,10 +247,9 @@ class AssignmentResourceTest {
     }
 
     @Test
-    fun `every assignment body requires at least one signer`() {
+    fun `collect estimates require at least one signer even when fields identify their owners`() {
         val resource = AssignmentResource(MockApiHttpClient(), "acc")
 
-        // The API refuses a signer-less body in either mode.
         assertThatThrownBy {
             runBlocking {
                 resource.estimateCost(

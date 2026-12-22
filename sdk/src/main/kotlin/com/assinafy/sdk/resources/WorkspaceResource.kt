@@ -509,19 +509,15 @@ class WorkspaceResource internal constructor(
     /**
      * Deletes the account's current logo (`DELETE /accounts/{accountId}/logo`).
      *
-     * Request body: none. Response is the success envelope with no `data` payload:
-     * `{"status":200,"message":""}`.
+     * The SDK validates the success envelope and returns [Unit].
      *
      * Wire operation: `DELETE /v1/accounts/{accountId}/logo`.
      *
      * Request body: none.
      *
-     * Response 200 body; optional members depend on document state and permissions:
+     * Response 200 body
      * ```json
-     * {
-     *   "status": 200,
-     *   "message": "example"
-     * }
+     * {"status":200,"message":"OK","data":[]}
      * ```
      *
      * @param accountId Stable account identifier.

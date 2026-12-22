@@ -10,6 +10,7 @@ import com.assinafy.sdk.models.Assignment
 import com.assinafy.sdk.models.AssignmentSignerCapacity
 import com.assinafy.sdk.models.CostEstimate
 import com.assinafy.sdk.models.PaginatedResult
+import com.assinafy.sdk.models.ReplacementPreview
 import com.assinafy.sdk.models.ResendEmailResponse
 import com.assinafy.sdk.models.ScheduledSend
 import com.assinafy.sdk.models.SignerIdentityReview
@@ -18,6 +19,7 @@ import com.assinafy.sdk.models.WhatsappNotification
 import com.assinafy.sdk.request.CreateAssignmentRequest
 import com.assinafy.sdk.request.CreateEnvelopeRequest
 import com.assinafy.sdk.request.ListParams
+import com.assinafy.sdk.request.ReplaceSignerRequest
 import com.assinafy.sdk.util.ApiValidator
 import com.assinafy.sdk.util.AssignmentValidation
 import com.assinafy.sdk.util.EnvelopeValidation
@@ -95,6 +97,8 @@ class AssignmentResource internal constructor(
      * ```json
      * {
      *   "method": "collect",
+     *   "allow_handoff": true,
+     *   "approvers": [{"id": "reviewer", "verification_method": "Email"}],
      *   "signers": [
      *     {
      *       "id": "id-placeholder",
@@ -114,6 +118,7 @@ class AssignmentResource internal constructor(
      *         {
      *           "signer_id": "id-placeholder",
      *           "field_id": "example",
+     *           "sign_as": "Sign",
      *           "display_settings": {
      *             "left": 69,
      *             "top": 282,
@@ -146,7 +151,7 @@ class AssignmentResource internal constructor(
      *   "document_id": "document-id-placeholder",
      *   "created_at": "2026-06-03T03:54:16Z",
      *   "sender_email": "person@example.com",
-     *   "method": "virtual",
+     *   "method": "collect",
      *   "expires_at": null,
      *   "message": "example",
      *   "signers": [
@@ -225,18 +230,18 @@ class AssignmentResource internal constructor(
      */
     suspend fun create(documentId: String, request: CreateAssignmentRequest): Assignment {
         val docId = requireId(documentId, "Document ID")
-        AssignmentValidation.validateRequest(request, estimate = false)
+        val body = AssignmentValidation.normalise(request)
         logger.info("Creating assignment", mapOf("documentId" to docId, "signers" to request.signers.size))
         return call("Failed to create assignment", Assignment::class.java) {
-            http.post("/documents/${pathSegment(docId)}/assignments", toJson(AssignmentValidation.normalise(request)))
+            http.post("/documents/${pathSegment(docId)}/assignments", toJson(body))
         }
     }
 
     /**
      * Estimates assignment cost with `POST /documents/{documentId}/assignments/estimate-cost`.
      *
-     * Request body carries only what affects pricing — signer IDs, steps, messages, expiration and
-     * copy receivers are deliberately omitted:
+     * Include signer IDs for approvals and dual capacities. The estimate preserves supplied IDs,
+     * steps, capacities and embedding. It omits messages, deadlines, reminders and spending limits.
      * `blocking_reason` is one of `PendingPayment`, `InsufficientDocuments`, or
      * `InsufficientCredits`. A digital-certificate signer adds a `SignatureDigitalCertificate`
      * breakdown line worth 0.45 credits on top of its notification.
@@ -247,8 +252,10 @@ class AssignmentResource internal constructor(
      * ```json
      * {
      *   "method": "collect",
-     *   "signers": [{"verification_method": "Whatsapp", "notification_methods": ["Whatsapp"], "sign_as": "Sign"}],
-     *   "entries": [{"page_id": "page-placeholder", "fields": [{"signer_id": "signer-placeholder", "field_id": "field-placeholder", "display_settings": {"left": 72, "top": 640, "width": 180, "height": 40, "fontSize": 12}}]}]
+     *   "allow_handoff": true,
+     *   "approvers": [{"id": "reviewer", "verification_method": "Email"}],
+     *   "signers": [{"id": "signer-placeholder", "step": 1, "embedded": false, "verification_method": "Whatsapp", "notification_methods": ["Whatsapp"], "sign_as": "Sign"}],
+     *   "entries": [{"page_id": "page-placeholder", "fields": [{"signer_id": "signer-placeholder", "field_id": "field-placeholder", "sign_as": "Sign", "display_settings": {"left": 72, "top": 640, "width": 180, "height": 40, "fontSize": 12}}]}]
      * }
      * ```
      *
@@ -279,11 +286,11 @@ class AssignmentResource internal constructor(
      */
     suspend fun estimateCost(documentId: String, request: CreateAssignmentRequest): CostEstimate {
         val docId = requireId(documentId, "Document ID")
-        AssignmentValidation.validateRequest(request, estimate = true)
+        val body = AssignmentValidation.normalise(request, estimate = true)
         return call("Failed to estimate assignment cost", CostEstimate::class.java) {
             http.post(
                 "/documents/${pathSegment(docId)}/assignments/estimate-cost",
-                toJson(AssignmentValidation.normalise(request, estimate = true)),
+                toJson(body),
             )
         }
     }
@@ -700,7 +707,57 @@ class AssignmentResource internal constructor(
         private val RESEND_CHANNELS = setOf("email", "whatsapp")
     }
 
-/**
+    /**
+     * Preview the pending documents, channels and credits before replacing a signer as the sender.
+     * Requires a paid plan and workspace API key or login token. Preserve the document order.
+     *
+     * Wire operation: `GET /v1/documents/{documentId}/signers/{signerId}/replacement`.
+     *
+     * Request body: none.
+     *
+     * Response 200 `data`
+     * ```json
+     * {"documents":[{"id":"doc-1","name":"Agreement"}],"channels":["Email"],"credits":0}
+     * ```
+     */
+    suspend fun previewReplacement(documentId: String, signerId: String): ReplacementPreview =
+        call("Failed to preview signer replacement", ReplacementPreview::class.java) {
+            http.get(replacementPath(documentId, signerId))
+        }
+
+    /**
+     * Replace a pending signer with an existing workspace contact. Completed signatures and field
+     * placements remain. On 409, preview again and ask the sender to confirm the new scope.
+     *
+     * Wire operation: `POST /v1/documents/{documentId}/signers/{signerId}/replacement`.
+     *
+     * Request body
+     * ```json
+     * {"document_ids":["doc-1"],"signer_id":"new-contact","reason":"Changed representative","max_total_credits":0}
+     * ```
+     *
+     * Response 200 `data`
+     * ```json
+     * []
+     * ```
+     */
+    suspend fun replaceSigner(documentId: String, signerId: String, request: ReplaceSignerRequest) {
+        val path = replacementPath(documentId, signerId)
+        val recipient = requireId(request.signerId, "Replacement signer ID")
+        if (recipient.equals(signerId.trim(), ignoreCase = true)) throw ValidationException("Choose a different signer")
+        ApiValidator.requireCreditCeiling(request.maxTotalCredits)
+        val body = request.copy(
+            documentIds = ApiValidator.distinctIds(request.documentIds, "Document ID"),
+            signerId = recipient,
+            reason = ApiValidator.requireTransferReason(request.reason),
+        )
+        callVoid("Failed to replace signer") { http.post(path, toJson(body)) }
+    }
+
+    private fun replacementPath(documentId: String, signerId: String): String =
+        "/documents/${pathSegment(requireId(documentId, "Document ID"))}/signers/${pathSegment(requireId(signerId, "Signer ID"))}/replacement"
+
+    /**
      * Reads sender-declared capacities. Requires documents:read. Unassigned documents return an empty list; capacities appear only here and on the certificate page.
      *
      * Wire operation: `GET /v1/documents/{documentId}/signer-capacities`.
@@ -769,6 +826,8 @@ class AssignmentResource internal constructor(
      * ```json
      * {
      *   "method": "collect",
+     *   "allow_handoff": true,
+     *   "approvers": [{"id": "reviewer", "verification_method": "Email"}],
      *   "signers": [
      *     {
      *       "id": "example",
@@ -788,6 +847,7 @@ class AssignmentResource internal constructor(
      *         {
      *           "signer_id": "example",
      *           "field_id": "example",
+     *           "sign_as": "Sign",
      *           "display_settings": {
      *             "left": 0,
      *             "top": 0,
@@ -840,7 +900,6 @@ class AssignmentResource internal constructor(
     ): ScheduledSend {
         val id = pathSegment(requireId(documentId, "Document ID"))
         ApiValidator.requireSendAt(sendAt)
-        AssignmentValidation.validateRequest(request, estimate = false)
         val body = AssignmentValidation.normalise(request) + mapOf("send_at" to sendAt)
         return call(
             "Failed to schedule assignment",
@@ -859,6 +918,7 @@ class AssignmentResource internal constructor(
      *   "name": "example",
      *   "message": "example",
      *   "reminder": "weekly",
+     *   "allow_handoff": true,
      *   "max_total_credits": 0,
      *   "signers": [
      *     {
@@ -867,6 +927,7 @@ class AssignmentResource internal constructor(
      *       "notification_methods": [
      *         "Email"
      *       ],
+     *       "sign_as": "Witness",
      *       "embedded": false
      *     }
      *   ],

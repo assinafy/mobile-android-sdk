@@ -70,7 +70,7 @@ data class TemplatePage(
  * @property name Template display name.
  * @property documentName Uploaded file name. New documents default to the template name.
  * @property message Default signer message.
- * @property status Template processing/readiness status.
+ * @property status Template processing status from [com.assinafy.sdk.TemplateStatus].
  * @property accountId Owning account identifier.
  * @property pages Template pages and field placements when expanded by the endpoint.
  * @property roles Signer roles available when instantiating the template.

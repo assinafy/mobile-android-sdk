@@ -322,3 +322,14 @@ Use a dedicated eligible workspace for retention changes. A policy update can af
 and send notices. Restore only a document created for the test. Moving a template changes the
 visibility of future sends, so use a disposable template. Never simulate signer consent or scrolling.
 Use a delivered link with an A1-certified copy to exercise the optional PAdES download.
+
+## Approvals and transfers
+
+`SigningWorkflowTest` exercises both transports, explicit approval, channel selection, ordered
+document IDs, credit ceilings, stale replacements, and signing capacities in estimates and sends.
+For end-to-end tests use disposable documents, contacts and a paid workspace. Include a reviewer
+and enable handoff. Check that the first signing invitation waits for approval. Verify the recipient
+through the intended channel before reading their workflow. Transfer only after confirmation.
+Check the new recipient must verify independently and old pending links expire. Test sender
+replacement on a separate eligible request with the previewed document order and credit ceiling.
+Cancel open requests and remove only the records created for the test.

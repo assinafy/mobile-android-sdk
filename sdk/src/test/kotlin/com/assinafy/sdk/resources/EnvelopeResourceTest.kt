@@ -123,6 +123,8 @@ class EnvelopeResourceTest {
         val mock = MockApiHttpClient()
         val resource = EnvelopeResource(mock, "account")
         val valid = request()
+        val fields = listOf("signer", "other").map { AssignmentFieldPlacement(it, "field", DisplaySettings(1f, 1f, 1f, 1f, 12f)) }
+        val extraOwner = EnvelopeDocumentRequest("doc", listOf("signer"), AssignmentMethod.COLLECT, listOf(AssignmentEntry("page", fields)))
         val invalid = listOf(
             valid.copy(name = "<script>"), valid.copy(name = "😀".repeat(256)),
             valid.copy(signers = emptyList()), valid.copy(documents = emptyList()),
@@ -131,6 +133,7 @@ class EnvelopeResourceTest {
             valid.copy(signers = listOf(SignerReference(id = "signer", step = 1))),
             valid.copy(signers = listOf(SignerReference(id = "signer", embedded = true, verificationMethod = VerificationMethod.DIGITAL_CERTIFICATE))),
             valid.copy(documents = listOf(EnvelopeDocumentRequest("doc", listOf("signer"), method = AssignmentMethod.COLLECT))),
+            valid.copy(documents = listOf(extraOwner)),
             valid.copy(maxTotalCredits = BigDecimal("-0.01")), valid.copy(idempotencyKey = "bad\nheader"),
         )
         invalid.forEach { assertThatThrownBy { runBlocking { resource.create(it) } }.isInstanceOf(ValidationException::class.java) }

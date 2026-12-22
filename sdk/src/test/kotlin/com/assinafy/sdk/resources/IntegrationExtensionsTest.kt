@@ -198,7 +198,7 @@ class IntegrationExtensionsTest {
         check(mock, "POST", "/documents/doc/assignments", """{"method":"virtual","signers":[{"id":"signer","embedded":true}],"max_total_credits":0.45}""")
         val calls = mock.callCount()
         assertThatThrownBy { runBlocking { resource.create("doc", request.copy(signers = listOf(signer, signer))) } }.isInstanceOf(ValidationException::class.java)
-        val entries = listOf(com.assinafy.sdk.request.AssignmentEntry("page", listOf(com.assinafy.sdk.request.AssignmentFieldPlacement("signer", "field"), com.assinafy.sdk.request.AssignmentFieldPlacement("outsider", "field"))))
+        val entries = listOf(com.assinafy.sdk.request.AssignmentEntry("page", listOf(com.assinafy.sdk.request.AssignmentFieldPlacement("other", "field"))))
         assertThatThrownBy { runBlocking { resource.create("doc", request.copy(method = "collect", entries = entries)) } }.isInstanceOf(ValidationException::class.java)
         assertThat(mock.callCount()).isEqualTo(calls)
     }

@@ -437,7 +437,7 @@ class ContractResource internal constructor(
 
     /**
      * GET /v1/accounts/{accountId}/documents/{documentId}/contract/related with optional expand=document.
-     * No request body. The family payload above includes the root document when expanded.
+     * No request body. The response includes the root document when expanded.
      * ```json
      * {"resource":"document_contract","document_id":"doc-1","document":{"id":"doc-1","name":"Agreement","status":"uploaded"},"amendments":[]}
      * ```

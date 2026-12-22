@@ -2,6 +2,21 @@
 
 All notable changes to the Assinafy Android SDK will be documented in this file.
 
+## [2.16.0] - 2026-12-22
+
+### Added
+
+- Subscribe to email delivery and open events for signature invitations and reminders.
+- Filter templates with the six lifecycle values in `TemplateStatus`.
+- Request approvals before signing, read the verified participant's role and approve without signing.
+- Allow a one-time handoff for eligible assignments and envelopes, or preview and replace a pending signer as the sender.
+- Use two capacities for one contact on an assignment and specify capacities on collect fields, template roles and envelope signers.
+
+### Fixed
+
+- Preserve signer IDs, steps and embedding when estimating costs so the service prices a contact signing in two capacities once.
+- Allow collect creation to infer participants from placed fields while checking that each listed signer owns a field.
+
 ## [2.15.0] - 2026-12-18
 
 ### Added

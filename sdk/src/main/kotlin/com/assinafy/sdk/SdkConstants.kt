@@ -216,6 +216,12 @@ object WebhookEvent {
     /** A signature-request notification permanently failed delivery. */
     const val SIGNATURE_REQUEST_DELIVERY_FAILED = "signature_request_delivery_failed"
 
+    /** The email provider reported an invitation or reminder delivered to the signer's mailbox. */
+    const val SIGNATURE_REQUEST_DELIVERED = "signature_request_delivered"
+
+    /** An email open or link click was detected. Automated scans can also trigger this event. */
+    const val SIGNATURE_REQUEST_OPENED = "signature_request_opened"
+
     /** The final signer completed the document and its status became ready. */
     const val DOCUMENT_READY = "document_ready"
 
@@ -792,4 +798,34 @@ object ChoiceField {
 
     /** One button per option. */
     const val RADIO = "radio"
+}
+
+/** Role returned by the participant workflow. */
+object ParticipantRole {
+    /** Participant who signs the document. */
+    const val SIGNER = "signer"
+
+    /** Participant who must approve or decline before signing begins. */
+    const val APPROVER = "approver"
+}
+
+/** Template lifecycle values accepted by the template list status filter. */
+object TemplateStatus {
+    /** Initial template record. */
+    const val NEW = "New"
+
+    /** File transfer in progress. */
+    const val UPLOADING = "Uploading"
+
+    /** File stored and awaiting processing. */
+    const val UPLOADED = "Uploaded"
+
+    /** Pages are being processed. */
+    const val PROCESSING = "Processing"
+
+    /** Template available for document creation. */
+    const val READY = "Ready"
+
+    /** Processing failed. */
+    const val FAILED = "Failed"
 }

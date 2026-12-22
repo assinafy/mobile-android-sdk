@@ -1,5 +1,6 @@
 package com.assinafy.sdk.resources
 
+import com.assinafy.sdk.WebhookEvent
 import com.assinafy.sdk.exceptions.ApiException
 import com.assinafy.sdk.exceptions.ValidationException
 import com.assinafy.sdk.helper.MockApiHttpClient
@@ -41,6 +42,21 @@ class WebhookResourceTest {
         @Suppress("UNCHECKED_CAST")
         val events = body["events"] as List<String>
         assertThat(events).contains("document_ready", "document_prepared", "signer_signed_document")
+    }
+
+    @Test
+    fun `email delivery and open events are opt in`() = runTest {
+        val mock = MockApiHttpClient(successResponse("""{"events":["signature_request_delivered","signature_request_opened"]}"""))
+        val events = listOf(WebhookEvent.SIGNATURE_REQUEST_DELIVERED, WebhookEvent.SIGNATURE_REQUEST_OPENED)
+        val request = RegisterWebhookRequest("https://example.com/webhook", "ops@example.com", events)
+
+        val result = WebhookResource(mock, "acc").register(request)
+
+        assertThat(mock.lastCall().method).isEqualTo("PUT")
+        assertThat(mock.lastCall().path).isEqualTo("/accounts/acc/webhooks/subscriptions")
+        assertThat(gson.fromJson(mock.lastCall().body, RegisterWebhookRequest::class.java)).isEqualTo(request)
+        assertThat(result.events).isEqualTo(events)
+        assertThat(RegisterWebhookRequest.DEFAULT_EVENTS).doesNotContainAnyElementsOf(events)
     }
 
     @Test

@@ -36,7 +36,11 @@ data class AssignmentFieldPlacement(
     @SerializedName("signer_id") val signerId: String,
     @SerializedName("field_id") val fieldId: String,
     @SerializedName("display_settings") val displaySettings: DisplaySettings? = null,
-)
+) {
+    /** Signing capacity from [com.assinafy.sdk.SignerCapacity]. Reapply after data-class copy. */
+    @SerializedName("sign_as")
+    var signAs: String? = null
+}
 
 /**
  * One page and its field placements for a collect-method assignment.
@@ -55,7 +59,7 @@ data class AssignmentEntry(
  *
  * @property method [AssignmentMethod.VIRTUAL] or [AssignmentMethod.COLLECT]. Digital-certificate
  * signers require [AssignmentMethod.VIRTUAL].
- * @property signers Non-empty signer references; IDs may be omitted only for cost estimation.
+ * @property signers Required for virtual assignments and estimates. Collect creation can infer signers from fields.
  * @property message Optional message shown to signers.
  * @property expiresAt Optional ISO-8601 signature deadline.
  * @property copyReceivers Optional signer IDs for recipients who only receive a copy.
@@ -72,6 +76,14 @@ data class CreateAssignmentRequest(
     @SerializedName("entries") val entries: List<AssignmentEntry>? = null,
     @SerializedName("max_total_credits") val maxTotalCredits: BigDecimal? = null,
 ) {
+    /** Allow eligible verified signers to transfer once on paid plans. Reapply after data-class copy. */
+    @SerializedName("allow_handoff")
+    var allowHandoff: Boolean? = null
+
+    /** Paid-plan reviewers who must all approve before signing. Reapply after data-class copy. */
+    @SerializedName("approvers")
+    var approvers: List<ApproverReference>? = null
+
     /** Whether every signer must scroll to the end before signing. Reapply after data-class copy. */
     @SerializedName("require_scroll_to_end")
     var requireScrollToEnd: Boolean? = null

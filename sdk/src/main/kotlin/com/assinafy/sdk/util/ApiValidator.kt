@@ -4,6 +4,7 @@ import com.assinafy.sdk.AssignmentMethod
 import com.assinafy.sdk.MessageLanguage
 import com.assinafy.sdk.NotificationMethod
 import com.assinafy.sdk.ReminderFrequency
+import com.assinafy.sdk.SignerCapacity
 import com.assinafy.sdk.ValidationCode
 import com.assinafy.sdk.VerificationMethod
 import com.assinafy.sdk.exceptions.ValidationException
@@ -68,6 +69,14 @@ internal object ApiValidator {
         if (items.isEmpty()) {
             throw ValidationException("At least one $name is required")
         }
+    }
+
+    fun requireCapacity(value: String?) {
+        if (value != null && value !in SignerCapacity.ALL) throw ValidationException("Unsupported signer capacity")
+    }
+
+    fun requireTransferReason(value: String): String = requireNonBlank(value, "Transfer reason").also {
+        if (it.codePointCount(0, it.length) > 255) throw ValidationException("Transfer reason must not exceed 255 characters")
     }
 
     fun requireDeclineReason(value: String): String = requireNonBlank(value, "Decline reason").also {

@@ -2,9 +2,9 @@
 
 Integration mappings for the [live API contract](https://api.assinafy.com.br/v1/docs/openapi.json).
 
-The current OpenAPI document defines 170 operations. This index also retains 12 deployed operations
+The current OpenAPI document defines 175 operations. This index also retains 12 deployed operations
 that the document omits: 11 authentication, MFA, social-login and API-key routes plus the
-single-template read. Of these 182 indexed operations, the SDK maps 180 directly: the hosted signing
+single-template read. Of these 187 indexed operations, the SDK maps 185 directly: the hosted signing
 page performs embed-token exchange, and distributed clients do not create personal API keys.
 
 Account calls use an API key or scoped bearer token. Signer calls use the credential-free transport
@@ -65,6 +65,8 @@ secret; internal token-exchange grants are outside the Android client.
 
 | Operation | SDK entry point | API security schemes |
 |---|---|---|
+| `GET /v1/documents/{documentId}/signers/{signerId}/replacement` | `assignments.previewReplacement` | apiKeyAuth, bearerAuth |
+| `POST /v1/documents/{documentId}/signers/{signerId}/replacement` | `assignments.replaceSigner` | apiKeyAuth, bearerAuth |
 | `GET /v1/assignments` | `assignments.list` | apiKeyAuth, bearerAuth, oauth2 (documents:read) |
 | `POST /v1/documents/{documentId}/assignments` | `assignments.create` | apiKeyAuth, bearerAuth, oauth2 (documents:write) |
 | `POST /v1/documents/{documentId}/assignments/estimate-cost` | `assignments.estimateCost` | apiKeyAuth, bearerAuth, oauth2 (documents:write) |
@@ -174,6 +176,9 @@ secret; internal token-exchange grants are outside the Android client.
 |---|---|---|
 | `GET /v1/public/documents/{documentId}` | `documents.getPublic` | Public |
 | `PUT /v1/public/documents/{documentId}/send-token` | `documents.sendAccessToken` | Public |
+| `GET /v1/signers/workflow` | `signerDocuments.getWorkflow` | signerAccessCode |
+| `POST /v1/signers/approve` | `signerDocuments.approve` | signerAccessCode |
+| `POST /v1/signers/handoff` | `signerDocuments.handoff` | signerAccessCode |
 | `GET /v1/signers/self` | `signerDocuments.self` | signerAccessCode |
 | `GET /v1/sign/theme` | `signerDocuments.getTheme` | signerAccessCode |
 | `GET /v1/sign/logo` | `signerDocuments.getLogo` | signerAccessCode |
@@ -227,6 +232,8 @@ secret; internal token-exchange grants are outside the Android client.
 | `GET /v1/accounts/{accountId}/templates/{templateId}` | `templates.get` | apiKeyAuth, bearerAuth |
 
 ## Webhooks
+
+Subscriptions and endpoints can request `signature_request_delivered` and `signature_request_opened` for email invitations and reminders.
 
 | Operation | SDK entry point | API security schemes |
 |---|---|---|

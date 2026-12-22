@@ -29,22 +29,14 @@ internal object EnvelopeValidation {
         }
         val ids = ApiValidator.distinctIds(request.signers.map { ApiValidator.requireNonBlank(it.id, "Signer ID") }, "Signer ID")
         ApiValidator.distinctIds(request.documents.map { it.id }, "Document ID")
-        if (request.signers.any { it.signAs != null }) throw ValidationException("Signer capacities are supported only on assignments")
         if (request.signers.any { it.step != null }) throw ValidationException("Envelope signers cannot have signing steps")
-        val signers =
-            request.signers.map { signer ->
-                ApiValidator.requireValidSignerChannels(signer.verificationMethod, signer.notificationMethods)
-                ApiValidator.requireEmbeddedMethod(signer.embedded, signer.verificationMethod)
-                signer.copy(id = ApiValidator.requireNonBlank(signer.id, "Signer ID"))
-            }
+        val signers = request.signers.map { it.copy(id = it.id?.trim()) }
         val usedIds =
             request.documents
                 .flatMap { it.signerIds }
                 .map(String::trim)
                 .toSet()
-        if (usedIds !=
-            ids.toSet()
-        ) {
+        if (usedIds != ids.toSet()) {
             throw ValidationException(
                 "Every envelope signer must belong to a document and every document signer must belong to the envelope",
             )
@@ -53,6 +45,7 @@ internal object EnvelopeValidation {
             "name" to name,
             "message" to request.message,
             "reminder" to request.reminder,
+            "allow_handoff" to request.allowHandoff,
             "signers" to signers,
             "documents" to request.documents.map { documentBody(it, signers) },
             "max_total_credits" to request.maxTotalCredits,
@@ -68,20 +61,18 @@ internal object EnvelopeValidation {
         val method = ApiValidator.requireNonBlank(document.method, "Assignment method")
         val request =
             CreateAssignmentRequest(method = method, signers = signers.filter { it.id?.trim() in ids }, entries = document.entries)
-        AssignmentValidation.validateRequest(request, estimate = false)
-        if (method == AssignmentMethod.COLLECT &&
-            document.entries
-                .orEmpty()
-                .flatMap { it.fields }
-                .any { it.displaySettings == null }
-        ) {
-            throw ValidationException("Envelope collect fields require display settings")
+        val normalized = AssignmentValidation.normalise(request)
+        if (method == AssignmentMethod.COLLECT) {
+            document.entries.orEmpty().flatMap { it.fields }.forEach { field ->
+                if (field.signerId.trim() !in ids) throw ValidationException("Envelope fields must belong to document signers")
+                if (field.displaySettings == null) throw ValidationException("Envelope collect fields require display settings")
+            }
         }
         return mapOf(
             "id" to id,
             "signer_ids" to ids,
             "method" to method,
-            "entries" to AssignmentValidation.normalise(request)["entries"],
+            "entries" to normalized["entries"],
             "expires_at" to document.expiresAt,
             "copy_receiver_ids" to document.copyReceiverIds?.map { ApiValidator.requireNonBlank(it, "Copy receiver ID") },
         )

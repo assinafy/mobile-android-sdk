@@ -310,11 +310,9 @@ class FieldResource internal constructor(
      * Response 200 `data` payload (inside `{status,message,data}`); optional members depend on document state and permissions:
      * ```json
      * {
-     *   "type": "choice",
-     *   "choices": ["Monthly", "Annual"],
-     *   "display": "radio",
+     *   "type": "text",
      *   "success": true,
-     *   "error_message": "example"
+     *   "error_message": ""
      * }
      * ```
      *
@@ -355,7 +353,7 @@ class FieldResource internal constructor(
      *     "field_id": "field-id-placeholder",
      *     "type": "text",
      *     "success": true,
-     *     "error_message": "example"
+     *     "error_message": ""
      *   }
      * ]
      * ```

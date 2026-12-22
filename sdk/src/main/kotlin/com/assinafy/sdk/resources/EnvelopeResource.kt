@@ -106,6 +106,7 @@ class EnvelopeResource internal constructor(
      *   "name": "Contrato de prestação de serviços",
      *   "message": "Segue o contrato e seus anexos.",
      *   "reminder": "weekly",
+     *   "allow_handoff": true,
      *   "max_total_credits": 1.5,
      *   "signers": [
      *     {
@@ -114,7 +115,8 @@ class EnvelopeResource internal constructor(
      *       "notification_methods": [
      *         "Email"
      *       ],
-     *       "embedded": true
+     *       "sign_as": "Witness",
+     *       "embedded": false
      *     }
      *   ],
      *   "documents": [
@@ -215,6 +217,7 @@ class EnvelopeResource internal constructor(
      *   "name": "Contrato de prestação de serviços",
      *   "message": "Segue o contrato e seus anexos.",
      *   "reminder": "weekly",
+     *   "allow_handoff": true,
      *   "max_total_credits": 1.5,
      *   "signers": [
      *     {
@@ -223,7 +226,8 @@ class EnvelopeResource internal constructor(
      *       "notification_methods": [
      *         "Email"
      *       ],
-     *       "embedded": true
+     *       "sign_as": "Witness",
+     *       "embedded": false
      *     }
      *   ],
      *   "documents": [

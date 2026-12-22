@@ -29,4 +29,8 @@ data class TemplateSigner(
     @SerializedName("name") val name: String? = null,
     @SerializedName("whatsapp_phone_number") val whatsappPhoneNumber: String? = null,
     @SerializedName("embedded") val embedded: Boolean? = null,
-)
+) {
+    /** Signing capacity from [com.assinafy.sdk.SignerCapacity]. Reapply after data-class copy. */
+    @SerializedName("sign_as")
+    var signAs: String? = null
+}

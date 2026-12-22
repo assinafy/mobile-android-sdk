@@ -6,13 +6,11 @@ Cliente Kotlin coroutine-first para a [API Assinafy v1](https://api.assinafy.com
 
 ## Requisitos e instalação
 
-- Android API 21+, Java 17 para o consumidor e TLS 1.2+.
+- Android API 21+, Java 17, TLS 1.2+, OkHttp 5, Gson, kotlinx-coroutines-core.
 - Build do SDK: Kotlin 2.5.0, Gradle 9.9.4, AGP 9.5.3 e JDK 25 LTS.
-- Dependências de runtime: OkHttp 5, Gson e kotlinx-coroutines-core.
 
 ```kotlin
-// settings.gradle.kts: google(); mavenCentral()
-dependencies { implementation("com.assinafy:assinafy-android-sdk:2.15.0") }
+dependencies { implementation("com.assinafy:assinafy-android-sdk:2.16.0") }
 ```
 
 O AAR declara `INTERNET` e inclui regras R8 de consumidor. Veja [API_REFERENCE.md](docs/API_REFERENCE.md) para toda operação e payload, [API_COVERAGE.md](docs/API_COVERAGE.md) para o mapa de endpoints e [TESTING.md](docs/TESTING.md) para os testes.
@@ -22,15 +20,8 @@ O AAR declara `INTERNET` e inclui regras R8 de consumidor. Veja [API_REFERENCE.m
 Chaves de API e tokens de conta são segredos de back-end: nunca os coloque no APK, logs, analytics ou armazenamento do dispositivo. Um app distribuído usa OAuth público com PKCE para agir no workspace do usuário, ou recebe do seu back-end apenas os dados necessários. O código de acesso do signatário também é uma credencial e só pertence à sessão de assinatura.
 
 ```kotlin
-val backend = AssinafyClient.create(
-    apiKey = apiKey,
-    accountId = accountId,
-    baseUrl = "https://api.assinafy.com.br/v1",
-)
-
-val signerClient = AssinafyClient.create(
-    AssinafyClientConfig(baseUrl = "https://api.assinafy.com.br/v1"),
-)
+val backend = AssinafyClient.create(apiKey = apiKey, accountId = accountId)
+val signerClient = AssinafyClient.create(AssinafyClientConfig())
 ```
 
 O cliente mantém transportes separados para operações autenticadas, login/OAuth e assinatura pública. Credenciais são removidas em redirecionamentos para outra origem; mutações não seguem redirects, não usam retry automático e têm corpo one-shot. Reutilize uma instância por configuração.
@@ -40,16 +31,12 @@ O cliente mantém transportes separados para operações autenticadas, login/OAu
 Registre uma aplicação **Public**, uma URI HTTPS exata e os escopos necessários. Android não consegue guardar `client_secret`; o SDK recusa qualquer valor não nulo.
 
 ```kotlin
-val oauthClient = AssinafyClient.create(
-    AssinafyClientConfig(
-        baseUrl = "https://api.assinafy.com.br/v1",
-        oauth = OAuthConfig(
-            clientId = clientId,
-            redirectUri = "https://app.example/oauth/callback",
-            scopes = listOf(OAuthScope.DOCUMENTS_READ, OAuthScope.DOCUMENTS_WRITE, OAuthScope.OFFLINE_ACCESS),
-        ),
-    ),
+val oauth = OAuthConfig(
+    clientId = clientId,
+    redirectUri = "https://app.example/oauth/callback",
+    scopes = listOf(OAuthScope.DOCUMENTS_READ, OAuthScope.DOCUMENTS_WRITE, OAuthScope.OFFLINE_ACCESS),
 )
+val oauthClient = AssinafyClient.create(AssinafyClientConfig(oauth = oauth))
 val attempt = oauthClient.oauth.authorizationRequest() // abra attempt.url em Custom Tab
 val code = oauthClient.oauth.parseCallback(callbackUri, attempt) // valida URI, state e iss
 val tokens = oauthClient.oauth.exchangeCode(code, attempt.pkce.codeVerifier)
@@ -69,20 +56,15 @@ As operações de conta abaixo rodam no back-end confiável ou com OAuth autoriz
 ```kotlin
 val uploaded = backend.documents.upload(pdfBytes, "contrato.pdf")
 val document = backend.documents.waitUntilReady(uploaded.id)
-val signer = backend.signers.create(
-    CreateSignerRequest(
-        fullName = "Pessoa Exemplo",
-        email = "pessoa@example.com",
-    ),
-)
+val signer = backend.signers.create(CreateSignerRequest("Pessoa Exemplo", "pessoa@example.com"))
 val request = CreateAssignmentRequest(
-    method = AssignmentMethod.VIRTUAL,
+    maxTotalCredits = BigDecimal.ZERO,
     signers = listOf(SignerReference.over(signer.id, NotificationMethod.EMAIL)),
 )
 val estimate = backend.assignments.estimateCost(document.id, request)
 require(estimate.hasSufficientResources != false)
 val assignment = backend.assignments.create(document.id, request)
-val invitationUrl = assignment.signingUrls.orEmpty().single().url // Email: resend page; otherwise null
+val invitationUrl = assignment.signingUrls.orEmpty().firstOrNull { it.signerId == signer.id }?.url // Email: resend page; otherwise null
 ```
 
 Para `collect`, use IDs de `document.pages` e `fields.list()` em `entries`; todo signatário precisa possuir ao menos um campo no conjunto, embora uma página individual possa ter `fields = emptyList()`. Para `virtual`, confirme os dados e envie `entries = emptyList()` ao assinar. Não crie um assignment antes de estimar quando o custo ou entitlement puder bloquear a operação.
@@ -94,13 +76,15 @@ Para `collect`, use IDs de `document.pages` e `fields.list()` em `entries`; todo
 | `IdDocumentFaceMatchBasic` | `Email` ou `Whatsapp` | CPF válido, entitlement, consentimento e captura hospedada |
 | `DigitalCertificate` | `Email` ou `Whatsapp` | CPF/CNPJ, entitlement, assignment `virtual`, signatário sozinho no step; assinatura ICP-Brasil A1/A3 na página hospedada |
 
-Envie um, ambos ou nenhum dos métodos; a API infere o par ausente e usa Email quando ambos faltam. Uma lista vazia também pede inferência. Cada signatário usa um canal. O preço final vem de `estimateCost`.
+Envie um, ambos ou nenhum dos métodos; a API infere o par ausente e usa Email quando ambos faltam. Uma lista vazia também pede inferência. Cada signatário usa um canal. O preço vem de `estimateCost`. O limite de zero créditos do exemplo impede cobranças adicionais.
 
 O link retornado por Email é uma página de reenvio, sem acesso ao documento. Use o `accessCode` do convite entregue ao signatário, sem registrá-lo. O signatário pode desativar lembretes idempotentemente com `stopReminders(accessCode)`. O exemplo seguinte é para Email/Whatsapp; biometria e certificado seguem os fluxos abaixo:
 
 ```kotlin
 val self = signerClient.signerDocuments.self(accessCode)
 signerClient.signerDocuments.verifyEmail(accessCode, VerifySignerEmailRequest(otp))
+val workflow = signerClient.signerDocuments.getWorkflow(accessCode)
+require(workflow.role == ParticipantRole.SIGNER)
 val documentToSign = signerClient.signerDocuments.getCurrent(self.id, accessCode)
 signerClient.signerDocuments.confirmData(documentToSign.id, accessCode, ConfirmSignerDataRequest(email = "pessoa@example.com"))
 signerClient.signerDocuments.acceptTerms(accessCode)
@@ -124,6 +108,16 @@ Antes da conclusão, `documents.cancel(document.id)` cancela a coleta preservand
 
 Se o plano oferecer lembretes automáticos por e-mail, defina `request.reminder = ReminderFrequency.WEEKLY` antes de enviar. A pedido do signatário, use `signerClient.signerDocuments.setLanguage(accessCode, MessageLanguage.ENGLISH)` antes da verificação. A escolha vale para a página e os próximos e-mails nesse espaço. Para traduzir apenas as respostas da API, use `AssinafyClient.create(config, acceptLanguage = MessageLanguage.PORTUGUESE)`.
 
+## Aprovação e troca de signatário
+
+Em planos pagos, defina `request.approvers = listOf(ApproverReference(reviewerId))` antes de estimar. Use contatos distintos dos signatários, com Email ou Whatsapp. Todos precisam aprovar antes do primeiro convite de assinatura. A recusa encerra o pedido.
+
+Depois do OTP, consulte `signerClient.signerDocuments.getWorkflow(accessCode)`. Para `ParticipantRole.APPROVER`, apresente o documento e registre a decisão expressa com `approve(accessCode, reachedEnd)` ou `decline(documentId, assignmentId, accessCode, reason)`. A aprovação não gera assinatura. Para `ParticipantRole.SIGNER`, siga o fluxo de assinatura acima.
+
+Para permitir uma transferência, defina `allowHandoff = true` no pedido ou envelope. Só ofereça a opção quando `workflow.handoff` estiver disponível. Mostre os documentos e envie os IDs na mesma ordem com `handoff(accessCode, HandoffRequest(ids, name, reason, email = newEmail))`. Para Whatsapp, use `whatsappPhoneNumber`. O novo destinatário precisa se verificar. Os links pendentes anteriores expiram.
+
+O remetente pode usar `assignments.previewReplacement(documentId, signerId)` e depois `replaceSigner(documentId, signerId, ReplaceSignerRequest(ids, newSignerId, reason, preview.credits))` com um contato existente. Use chave de API no backend ou token de login. Informe o motivo em até 255 caracteres. Em caso de 409, atualize a prévia e peça nova confirmação.
+
 ## Envelopes e assinatura incorporada
 
 Para enviar vários PDFs juntos, faça upload e aguarde `metadata_ready` em todos, estime e crie:
@@ -131,7 +125,11 @@ Para enviar vários PDFs juntos, faça upload e aguarde `metadata_ready` em todo
 ```kotlin
 val envelopeRequest = CreateEnvelopeRequest("Example", listOf(SignerReference.ofId(signer.id)), readyDocumentIds.map { EnvelopeDocumentRequest(it, listOf(signer.id)) }, idempotencyKey = requestId)
 val envelopeCost = backend.envelopes.estimateCost(envelopeRequest)
-val envelope = backend.envelopes.create(envelopeRequest.copy(maxTotalCredits = BigDecimal(requireNotNull(envelopeCost.totalCredits).toString())).apply { reminder = envelopeRequest.reminder })
+val ceiling = BigDecimal(requireNotNull(envelopeCost.totalCredits).toString())
+val envelope = backend.envelopes.create(envelopeRequest.copy(maxTotalCredits = ceiling).apply {
+    reminder = envelopeRequest.reminder
+    allowHandoff = envelopeRequest.allowHandoff
+})
 backend.envelopes.activities(envelope.id, ListParams(page = 1, perPage = 20))
 ```
 
@@ -143,9 +141,13 @@ Para incorporar, registre uma origem HTTPS com `embeddedSigning.addOrigin` no ba
 
 ## Envios agendados e entrega
 
-Com um plano pago ou contrato ativo, use `assignments.schedule(document.id, request, sendAt)` com segundos Unix de uma hora a 90 dias no futuro, ou `scheduleEnvelope(envelopeRequest.copy(idempotencyKey = null).apply { reminder = envelopeRequest.reminder }, sendAt)`. Nada é enviado ou cobrado antes da execução. Acompanhe `listScheduledSends`; `nextAttemptAt` indica um envio pendente adiado pelo limite diário. Cancele com `cancelScheduledSend` ou execute com `sendScheduledNow`; uma tentativa imediata recusada continua pendente. A expiração deve ocorrer pelo menos duas horas após o envio.
+Para agendar um envelope, crie `scheduledRequest` sem `idempotencyKey`. Ao usar `copy()`, reaplique `reminder` e `allowHandoff`.
+
+Com um plano pago ou contrato ativo, use `assignments.schedule(document.id, request, sendAt)` com segundos Unix de uma hora a 90 dias no futuro, ou `scheduleEnvelope(scheduledRequest, sendAt)`. Nada é enviado ou cobrado antes da execução. Acompanhe `listScheduledSends`; `nextAttemptAt` indica um envio pendente adiado pelo limite diário. Cancele com `cancelScheduledSend` ou execute com `sendScheduledNow`; uma tentativa imediata recusada continua pendente. A expiração deve ocorrer pelo menos duas horas após o envio.
 
 Passe `signAs = SignerCapacity.WITNESS` ao criar `SignerReference` para uma assinatura imediata ou agendada; consulte `getSignerCapacities`. Use `documents.setWatchers(document.id, contactIds)` para avisos de conclusão sem acesso ou arquivos, e `assignments.getNotificationHistory(document.id)` para horários de entrega/abertura. Consulte `envelopes.estimateResendCost` antes de reenviar um lembrete. Veja [payloads e disponibilidade por host](docs/API_REFERENCE.md).
+
+Em envelopes e templates, use `signAs` por signatário ou papel. Para assinar em duas qualidades, repita o mesmo ID no assignment com configurações iguais e dois valores distintos de `signAs`. Em `collect`, identifique a qualidade em cada campo desse contato e cubra ambas. O contato recebe um convite e assina uma vez. Reaplique `signAs` após copiar um campo ou papel.
 
 ## Webhooks
 
@@ -159,7 +161,7 @@ val verifier = WebhookVerifier(requireNotNull(endpoint.secret))
 require(verifier.verifySignature(rawBody, headers["webhook-id"], headers["webhook-timestamp"], headers["webhook-signature"]))
 ```
 
-`testEndpoint` envia uma entrega de teste. Para trocar segredos sem interrupção, use `rotateEndpointSecret(id, keepPrevious=true)` e conclua a troca antes de `previousSecretExpiresAt` (24 horas). A verificação aplica HMAC-SHA256, comparação constante e janela antirreplay de 300 segundos. Só processe o evento depois dela e torne o consumidor idempotente por `webhook-id`.
+Para acompanhar e-mails de convite e lembrete, inclua `WebhookEvent.SIGNATURE_REQUEST_DELIVERED` e `WebhookEvent.SIGNATURE_REQUEST_OPENED`. Uma abertura pode vir de um robô. `testEndpoint` envia uma entrega de teste. Para trocar segredos sem interrupção, use `rotateEndpointSecret(id, keepPrevious=true)` e conclua a troca antes de `previousSecretExpiresAt` (24 horas). A verificação aplica HMAC-SHA256, comparação constante e janela antirreplay de 300 segundos. Só processe o evento depois dela e torne o consumidor idempotente por `webhook-id`.
 
 ## Gestão de contratos
 
@@ -188,8 +190,6 @@ Para aditivos, envie `parentDocumentId`, `relationType` e apenas o delta, depois
 Somente `GET`/`HEAD`/`OPTIONS` repetem `429`, no máximo duas vezes e até 30 segundos. Use escopo estruturado (`viewModelScope`, `lifecycleScope`) e não bloqueie a main thread.
 
 ## Build e testes
-
-O caminho reproduzível é Docker:
 
 ```shell
 docker compose build build

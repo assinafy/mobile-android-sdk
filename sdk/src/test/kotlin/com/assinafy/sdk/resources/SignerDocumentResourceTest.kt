@@ -273,7 +273,7 @@ class SignerDocumentResourceTest {
 
     @Test
     fun `verifyEmail posts only the exact hyphenated OTP key`() = runTest {
-        val http = mockWith("{}")
+        val http = mockWith("[]")
 
         SignerDocumentResource(http).verifyEmail("code+/=", VerifySignerEmailRequest("123456"))
 
@@ -315,7 +315,7 @@ class SignerDocumentResourceTest {
 
     @Test
     fun `acceptTerms puts no body and keeps the code in the query`() = runTest {
-        val http = mockWith("{}")
+        val http = mockWith("""{"full_name":"Example Signer","email":"signer@example.com","has_accepted_terms":true}""")
 
         SignerDocumentResource(http).acceptTerms("code+/=")
 
@@ -345,7 +345,7 @@ class SignerDocumentResourceTest {
 
     @Test
     fun `uploadSignature posts the raw PNG with optional type and reuse queries`() = runTest {
-        val delegate = mockWith("{}")
+        val delegate = mockWith("[]")
         var sentBytes: ByteArray? = null
         var sentContentType: String? = null
         val http = object : ApiHttpClient by delegate {

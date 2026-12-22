@@ -21,6 +21,10 @@ data class CreateEnvelopeRequest(
     val maxTotalCredits: BigDecimal? = null,
     val idempotencyKey: String? = null,
 ) {
+    /** Allow eligible verified signers to transfer once on paid plans. Reapply after data-class copy. */
+    @SerializedName("allow_handoff")
+    var allowHandoff: Boolean? = null
+
     /**
      * Optional `daily` or `weekly` automatic email reminders. This property remains outside the
      * primary constructor so applications compiled against an earlier 2.x release keep linking;

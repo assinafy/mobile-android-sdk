@@ -22,6 +22,10 @@ Use `teams` to manage membership and visibility. Pass a team ID during upload or
 to limit access immediately. Workspace owners can maintain their identity and inspect member access.
 Moving a template determines the team for future documents. Owners can require MFA for member
 logins, choose document retention and restore hidden documents before erasure starts.
+Paid plans can request approvals before signing and allow one-time signer handoff.
+Read the verified participant's role with `signerDocuments.getWorkflow`. An approver can
+approve or decline. A sender can preview and replace a pending signer with a workspace contact.
+Signers may act in two capacities on one assignment with a single invitation and signature.
 Assignments can require scrolling to the end. Report that action only after observing it on the
 signing page. Pick-one fields use the choices stored when the assignment was created.
 A signer can choose a persistent page and email language. The client's optional `acceptLanguage`

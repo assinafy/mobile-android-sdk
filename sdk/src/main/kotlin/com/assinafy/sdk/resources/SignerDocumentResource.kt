@@ -14,7 +14,9 @@ import com.assinafy.sdk.models.PaginatedResult
 import com.assinafy.sdk.models.Signer
 import com.assinafy.sdk.models.SignerIdentityVerification
 import com.assinafy.sdk.models.SignerSelf
+import com.assinafy.sdk.models.SigningWorkflow
 import com.assinafy.sdk.request.ConfirmSignerDataRequest
+import com.assinafy.sdk.request.HandoffRequest
 import com.assinafy.sdk.request.ListParams
 import com.assinafy.sdk.request.SignAssignmentItemRequest
 import com.assinafy.sdk.request.VerifySignerEmailRequest
@@ -102,6 +104,77 @@ class SignerDocumentResource internal constructor(
         call("Failed to fetch signer profile", SignerSelf::class.java) {
             http.get(withSignerCode("/signers/self", signerAccessCode))
         }
+
+    /**
+     * Read the verified participant's role and optional transfer scope.
+     * A null handoff disables transfer.
+     *
+     * Wire operation: `GET /v1/signers/workflow?signer-access-code=code-placeholder`.
+     *
+     * Request body: none.
+     *
+     * Response 200 `data`
+     * ```json
+     * {"role":"signer","handoff":{"documents":[{"id":"doc-1","name":"Agreement"}],"channels":["Email"],"credits":0}}
+     * ```
+     */
+    suspend fun getWorkflow(signerAccessCode: String): SigningWorkflow =
+        call("Failed to read signing workflow", SigningWorkflow::class.java) {
+            http.get(withSignerCode("/signers/workflow", signerAccessCode))
+        }
+
+    /**
+     * Transfer all pending documents once to a new recipient, preserving the channels and document
+     * order from [getWorkflow]. For Whatsapp, supply `whatsapp_phone_number` in place of `email`.
+     * Old pending links expire. On 409, refresh the workflow and confirm the new scope.
+     *
+     * Wire operation: `POST /v1/signers/handoff?signer-access-code=code-placeholder`.
+     *
+     * Request body
+     * ```json
+     * {"document_ids":["doc-1"],"full_name":"Example Recipient","reason":"New representative","email":"recipient@example.com"}
+     * ```
+     *
+     * Response 200 `data`
+     * ```json
+     * []
+     * ```
+     */
+    suspend fun handoff(signerAccessCode: String, request: HandoffRequest) {
+        val path = withSignerCode("/signers/handoff", signerAccessCode)
+        if (request.email == null && request.whatsappPhoneNumber == null) throw ValidationException("A recipient channel is required")
+        val body = request.copy(
+            documentIds = ApiValidator.distinctIds(request.documentIds, "Document ID"),
+            fullName = requireId(request.fullName, "Recipient name"),
+            reason = ApiValidator.requireTransferReason(request.reason),
+            email = request.email?.let { requireValidEmail(it) },
+            whatsappPhoneNumber = request.whatsappPhoneNumber?.let { requireId(it, "WhatsApp phone number") },
+        )
+        callVoid("Failed to transfer signing request") { http.post(path, toJson(body)) }
+    }
+
+    /**
+     * Record an explicit approval without signing. Only verified approvers may approve.
+     * Send the optional [scrolledToEnd] flag only after observing the end of the document.
+     * Use [decline] to reject. A 409 means the review is no longer pending.
+     *
+     * Wire operation: `POST /v1/signers/approve?signer-access-code=code-placeholder`.
+     *
+     * Request body
+     * ```json
+     * {"scrolled_to_end":true}
+     * ```
+     *
+     * Response 200 `data`
+     * ```json
+     * []
+     * ```
+     */
+    suspend fun approve(signerAccessCode: String, scrolledToEnd: Boolean? = null) {
+        val path = withSignerCode("/signers/approve", signerAccessCode)
+        val body = scrolledToEnd?.let { toJson(mapOf("scrolled_to_end" to it)) }
+        callVoid("Failed to approve document") { http.post(path, body) }
+    }
 
     /**
      * Fetches the current document for a known signer.
@@ -1011,7 +1084,7 @@ class SignerDocumentResource internal constructor(
      *
      * Wire request: `POST /verify?signer-access-code={code}`. [request] is the entire JSON body,
      * `{"verification-code":"123456"}`; the body never contains `signer-access-code`. The API's
-     * bare success envelope is validated and returned as [Unit].
+     * success envelope contains an empty list. This method returns [Unit].
      *
      * Wire operation: `POST /v1/verify`.
      *
@@ -1022,12 +1095,9 @@ class SignerDocumentResource internal constructor(
      * }
      * ```
      *
-     * Response 200 body; optional members depend on document state and permissions:
+     * Response 200 body
      * ```json
-     * {
-     *   "status": 200,
-     *   "message": "example"
-     * }
+     * {"status":200,"message":"OK","data":[]}
      * ```
      *
      * @param signerAccessCode Signing-link access code sent only in the query.
@@ -1085,20 +1155,16 @@ class SignerDocumentResource internal constructor(
      * Records the signer's terms acceptance.
      *
      * Wire request: `PUT /signers/accept-terms?signer-access-code={code}` with no JSON body. The
-     * bare success envelope, typically `{"status":200,"message":"Terms accepted"}`, is validated
-     * and returned as [Unit]. Putting the access code in a body would leave this request
-     * unauthenticated, so this function always sends it in the query.
+     * response confirms the signer’s name, email and acceptance. This method validates the
+     * envelope and returns [Unit].
      *
      * Wire operation: `PUT /v1/signers/accept-terms`.
      *
      * Request body: none.
      *
-     * Response 200 body; optional members depend on document state and permissions:
+     * Response 200 body
      * ```json
-     * {
-     *   "status": 200,
-     *   "message": "example"
-     * }
+     * {"status":200,"message":"OK","data":{"full_name":"Example Signer","email":"signer@example.com","has_accepted_terms":true}}
      * ```
      *
      * @param signerAccessCode One-time signer code sent only as `signer-access-code`.
@@ -1135,8 +1201,8 @@ class SignerDocumentResource internal constructor(
      *
      * Wire request: `POST /signature?signer-access-code={code}&type={type}&reuse={boolean}` with
      * `Content-Type: image/png` and [imageData] as the complete raw body (not JSON or multipart).
-     * `type` defaults to `signature`; `reuse` is omitted when null. The bare success envelope is
-     * validated and returned as [Unit].
+     * `type` defaults to `signature`; `reuse` is omitted when null. The response contains an empty list.
+     * This method returns [Unit].
      *
      * Wire operation: `POST /v1/signature`.
      *
@@ -1145,12 +1211,9 @@ class SignerDocumentResource internal constructor(
      * "<binary bytes>"
      * ```
      *
-     * Response 200 body; optional members depend on document state and permissions:
+     * Response 200 body
      * ```json
-     * {
-     *   "status": 200,
-     *   "message": "example"
-     * }
+     * {"status":200,"message":"OK","data":[]}
      * ```
      *
      * @param signerAccessCode One-time signer code sent only in the query.
@@ -1172,7 +1235,7 @@ class SignerDocumentResource internal constructor(
      * Request body: raw [imageData], with Content-Type [contentType] (`image/png` or `image/jpeg`).
      * Response 200 body:
      * ```json
-     * {"status":200,"message":"OK"}
+     * {"status":200,"message":"OK","data":[]}
      * ```
      * [type] is signature or initial; null [reuse] leaves the stored reuse preference unchanged.
      */

@@ -104,11 +104,12 @@ class DocumentResource internal constructor(
      *   "status": "uploaded",
      *   "artifacts": {},
      *   "is_closed": false,
-     *   "signing_url": "https://example.com/resource",
+     *   "signing_url": null,
      *   "decline_reason": null,
-     *   "declined_by": {"resource": "signer", "id": "id-placeholder", "full_name": "Example", "email": null, "whatsapp_phone_number": null, "government_id": null, "has_accepted_terms": true},
-     *   "tags": [{"id": "id-placeholder", "name": "Example"}],
-     *   "pages": [{"id": "id-placeholder", "number": 1, "height": 1, "width": 1, "download_url": "https://example.com/resource"}],
+     *   "declined_by": null,
+     *   "tags": [],
+     *   "assignment": null,
+     *   "pages": [],
      *   "created_at": "2026-01-01T00:00:00Z",
      *   "updated_at": "2026-01-01T00:00:00Z",
      *   "verification_code": null,
@@ -1384,10 +1385,8 @@ class DocumentResource internal constructor(
      *   "signers": [
      *     {
      *       "role_id": "role-id-placeholder",
+     *       "sign_as": "Witness",
      *       "id": "id-placeholder",
-     *       "email": "person@example.com",
-     *       "name": "Maria Silva",
-     *       "whatsapp_phone_number": "+5548999999999",
      *       "verification_method": "Email",
      *       "notification_methods": [
      *         "Email"
@@ -1471,7 +1470,7 @@ class DocumentResource internal constructor(
      * Request body
      * ```json
      * {"team_id":"team-1","signers":[{"role_id":"role-1","id":"signer-1","verification_method":"Email",
-     * "notification_methods":["Email"],"step":1,"embedded":false}],"name":"Agreement","message":"Please sign",
+     * "notification_methods":["Email"],"step":1,"sign_as":"Witness","embedded":false}],"name":"Agreement","message":"Please sign",
      * "editor_fields":[{"field_id":"field-1","value":"Example"}],"tags":["Legal"],
      * "expires_at":"2027-01-01T00:00:00Z","max_total_credits":1}
      * ```
@@ -1498,6 +1497,7 @@ class DocumentResource internal constructor(
         ApiValidator.requireAtLeastOne(signers, "template signer")
         val normalized = signers.map { signer ->
             ApiValidator.requireValidSignerChannels(signer.verificationMethod, signer.notificationMethods)
+            ApiValidator.requireCapacity(signer.signAs)
             ApiValidator.requireEmbeddedMethod(signer.embedded, signer.verificationMethod)
             val id = signer.id?.let { requireId(it, "Template signer ID") }
             if (id == null) requireId(signer.email, "Template signer email")
@@ -1505,7 +1505,7 @@ class DocumentResource internal constructor(
                 roleId = requireId(signer.roleId, "Template role ID"),
                 id = id,
                 email = signer.email?.let { requireValidEmail(it) },
-            )
+            ).also { it.signAs = signer.signAs }
         }
         // Role-dependent steps and certificate compatibility are checked by the API using its template.
         logger.info("Creating document from template", mapOf("templateId" to tmplId, "accountId" to accId))
@@ -1521,8 +1521,7 @@ class DocumentResource internal constructor(
      * Estimates the credit cost of creating a document from a template
      * (`POST /accounts/{accountId}/templates/{templateId}/documents/estimate-cost`).
      *
-     * Request body carries only what affects pricing — each role mapping's verification and
-     * notification channels — so signer IDs and steps are omitted. Response `data`:
+     * Send each role ID, capacity, verification and notification channels. Omit signer IDs and steps.
      * The API checks template roles and placed Signer-role fields; certificate signing requires
      * a virtual assignment. No template-read permission is required by this operation.
      *
@@ -1531,7 +1530,7 @@ class DocumentResource internal constructor(
      * Request body (`application/json`; optional members may be omitted):
      * ```json
      * {
-     *   "signers": [{"role_id": "role-id-placeholder", "verification_method": "Whatsapp", "notification_methods": ["Whatsapp"]}]
+     *   "signers": [{"role_id": "role-id-placeholder", "sign_as": "Witness", "verification_method": "Whatsapp", "notification_methods": ["Whatsapp"]}]
      * }
      * ```
      *
@@ -1569,7 +1568,9 @@ class DocumentResource internal constructor(
         ApiValidator.requireAtLeastOne(signers, "template signer")
         val costSigners = signers.map { signer ->
             ApiValidator.requireValidSignerChannels(signer.verificationMethod, signer.notificationMethods)
+            ApiValidator.requireCapacity(signer.signAs)
             buildMap<String, Any> {
+                signer.signAs?.let { put("sign_as", it) }
                 put("role_id", requireId(signer.roleId, "Template role ID"))
                 signer.verificationMethod?.let { put("verification_method", it) }
                 signer.notificationMethods?.let { put("notification_methods", it) }

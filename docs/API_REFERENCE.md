@@ -446,6 +446,9 @@ in a JSON body.
 
 | Kotlin function | Exact request | Body | Return (`data`) |
 |---|---|---|---|
+| `getWorkflow(accessCode)` | `GET /v1/signers/workflow?signer-access-code=...` | none | `SigningWorkflow` |
+| `approve(accessCode, scrolledToEnd)` | `POST /v1/signers/approve?signer-access-code=...` | Optional `{"scrolled_to_end":true}` | `Unit` |
+| `handoff(accessCode, request)` | `POST /v1/signers/handoff?signer-access-code=...` | `HandoffRequest` | `Unit` |
 | `self(accessCode)` | `GET /v1/signers/self?signer-access-code=...` | none | `SignerSelf` |
 | `getIdentityVerification(accessCode)` | `GET /v1/signers/identity-verification?signer-access-code=...` | none | `SignerIdentityVerification` |
 | `startIdentityVerification(accessCode, consent)` | `POST /v1/signers/identity-verification?signer-access-code=...` | `{"consent":true}` after explicit signer consent | `IdentityVerificationSession` |
@@ -501,7 +504,9 @@ A signer can stop them through the invitation link or `signerDocuments.stopRemin
 |---|---|---|---|
 | `list(ListParams, accountId)` | `GET /v1/assignments` | Optional `page`, `per-page`, `sort`; sends the explicit or configured `accountId` when present (required for API keys, inferred for OAuth) | `PaginatedResult<Assignment>` |
 | `create(documentId, CreateAssignmentRequest)` | `POST /v1/documents/{documentId}/assignments` | Full assignment request below | `Assignment` |
-| `estimateCost(documentId, CreateAssignmentRequest)` | `POST /v1/documents/{documentId}/assignments/estimate-cost` | Projected `method`, `signers`, and `entries`; signer IDs/steps omitted | `CostEstimate` |
+| `estimateCost(documentId, CreateAssignmentRequest)` | `POST /v1/documents/{documentId}/assignments/estimate-cost` | Method, signer settings and supplied IDs, placements, approvers and handoff policy | `CostEstimate` |
+| `previewReplacement(documentId, signerId)` | `GET /v1/documents/{documentId}/signers/{signerId}/replacement` | none | `ReplacementPreview` |
+| `replaceSigner(documentId, signerId, request)` | `POST /v1/documents/{documentId}/signers/{signerId}/replacement` | `ReplaceSignerRequest` | `Unit` |
 | `resetExpiration(documentId, assignmentId, expiresAt)` | `PUT /v1/documents/{documentId}/assignments/{assignmentId}/reset-expiration` | `{"expires_at":string}`, or `{"expires_at":null}` for `null` to remove the expiration; a blank string is rejected | `Assignment` |
 | `decline(documentId, assignmentId, accessCode, reason)` | Compatibility alias for signer reject | `{"decline_reason":string}` and signer query code | `Unit` |
 | `listWhatsappNotifications(documentId, assignmentId)` | `GET /v1/documents/{documentId}/assignments/{assignmentId}/whatsapp-notifications` | none | `List<WhatsappNotification>` |
@@ -511,11 +516,39 @@ A signer can stop them through the invitation link or `signerDocuments.stopRemin
 | `downloadIdentityVerificationImage(documentId, assignmentId, signerId, name)` | `GET /v1/documents/{documentId}/assignments/{assignmentId}/signers/{signerId}/identity-verification/images/{name}` | none; temporary evidence only | Raw image/PDF `ByteArray` |
 | `reviewIdentityVerification(documentId, assignmentId, signerId, decision, note)` | `POST /v1/documents/{documentId}/assignments/{assignmentId}/signers/{signerId}/identity-verification/review` | `{"decision":"Approved"\|"Rejected","note":string?}` | `SignerIdentityReview` |
 
-Create body:
+### Approval and transfer
+
+On paid plans, set `request.approvers` to distinct workspace contacts before estimating.
+Reviewers use Email or Whatsapp and cannot also sign. All must approve before the first
+signing step. A rejection ends the request. An approval records a review without a signature.
+`SignerCapacity.APPROVE` describes a signing capacity and still requires a signature.
+
+Set `allowHandoff` on an assignment or envelope to let a verified, non-embedded Email or
+Whatsapp signer transfer once. After verification, call `signerDocuments.getWorkflow(code)`.
+For `ParticipantRole.APPROVER`, show the document and ask for a decision. Call `approve` only
+on explicit confirmation, or `decline` with the reason. For `ParticipantRole.SIGNER`, offer
+`handoff` only when the workflow includes a preview. Supply a new contact on the indicated
+channel. A replacement verifies separately. Original pending links expire.
+
+The sender can instead call `assignments.previewReplacement` and select a different existing
+contact with `replaceSigner`. Use an API key or login token. For either transfer, show all
+pending documents, return their IDs in order, and give a reason of 1–255 Unicode characters.
+For sender replacement, cap the charge with `maxTotalCredits`. Refresh and reconfirm after 409.
+
+A contact signing in two capacities has two entries with the same exact ID, verification,
+notification, step and embed settings, and two different explicit `signAs` values. This gives
+one invitation, one charge and one signature. For collect, set `AssignmentFieldPlacement.signAs`
+on every field of that contact, covering both capacities. Read both with `getSignerCapacities`.
+A template role and an envelope signer each take a capacity. Reapply mutable request options
+after a Kotlin data-class `copy()`, including `approvers`, `allowHandoff`, and field or role `signAs`.
+
+Create body
 
 ```json
 {
   "method": "collect",
+  "approvers": [{"id":"reviewer","verification_method":"Email"}],
+  "allow_handoff": true,
   "signers": [{
     "id": "signer_example",
     "verification_method": "Email",
@@ -561,7 +594,7 @@ to its notification, requires `method = "virtual"`, and completes through certif
 signing. `assignments.create` and `assignments.estimateCost` reject `collect` with
 `ValidationCode.DIGITAL_CERTIFICATE_REQUIRES_VIRTUAL_ASSIGNMENT` before sending a request.
 
-`method` is `virtual` or `collect`. Create requires an ID for every signer. Steps, if present, form a
+`method` is `virtual` or `collect`. Supply an ID for each listed signer. Collect creation can infer unlisted contacts from fields. Steps, if present, form a
 contiguous positive sequence; signers on a shared step act in parallel. A digital-certificate signer
 must be alone in its step. A virtual assignment may be created while the document is `uploaded`,
 `metadata_processing`, or `metadata_ready`; the service promotes it to `pending_signature` after
@@ -572,7 +605,7 @@ individual page may have an empty `fields` array. Placement page, signer and fie
 trimmed before the request is sent. Set `request.reminder` to `daily` or `weekly` for automatic email
 reminders; leave it null to disable them.
 
-Step 1 signers are notified when the assignment is created. A later step is notified only after every
+Step 1 signers are notified after all approvals, or immediately when no approvals are requested. A later step is notified only after every
 signer in all preceding steps has completed. Each assignment consumes one document from the plan
 allowance; when that allowance is exhausted, an extra document costs 1 credit. Email notifications
 cost 0 credits, WhatsApp notifications use the workspace plan's price, and each
@@ -756,14 +789,17 @@ Enabling signing on update returns a new `secret` once, just as creation does.
 | `CreateSignerRequest` | `full_name:String`, `email:String?`, `whatsapp_phone_number:String?`, `government_id:String?` (CPF or CNPJ; formatting accepted, normalized by the API); deprecated `cpf:String?` (sent as `government_id` when `governmentId` is null), `metadata:Map?` |
 | `UpdateSignerRequest` | `full_name:String?`, `email:String?`, `whatsapp_phone_number:String?`, `government_id:String?`; deprecated compatibility `cpf:String?` |
 | `ConfirmSignerDataRequest` | `full_name:String?`, `email:String?`, `government_id:String?`; `whatsapp_phone_number:String?`, `has_accepted_terms:Boolean?` confirm contacts and explicit consent |
-| `SignerReference` | `id:String?` (required for creation, omitted for pricing), `verification_method:String?`, `notification_methods:List<String>?` (exactly one: Email or WhatsApp), `step:Int?` |
-| `CreateAssignmentRequest` | `method:String`, `signers:List<SignerReference>`, `message:String?`, mutable `reminder:String?` (`daily` or `weekly`; reapply after `copy()`), `expires_at:String?`, `copy_receiver_ids:List<String>?` (signer IDs), `entries:List<AssignmentEntry>?`, `require_scroll_to_end:Boolean?` |
-| `CreateEnvelopeRequest` | `name:String`, `signers:List<SignerReference>`, `documents:List<EnvelopeDocumentRequest>`, `message:String?`, mutable `reminder:String?` (`daily` or `weekly`; reapply after `copy()`), `maxTotalCredits:BigDecimal?`, `idempotencyKey:String?` |
+| `ApproverReference` | `id:String`, `verification_method:String` (Email by default or Whatsapp) |
+| `HandoffRequest` | `document_ids:List<String>`, `full_name:String`, `reason:String`, `email:String?`, `whatsapp_phone_number:String?` |
+| `ReplaceSignerRequest` | `document_ids:List<String>`, `signer_id:String`, `reason:String`, `max_total_credits:BigDecimal?` |
+| `SignerReference` | `id:String?` (required for listed signers on creation and when pricing approvals or dual capacities), `verification_method:String?`, `notification_methods:List<String>?` (exactly one: Email or WhatsApp), `step:Int?`, `sign_as:String?`, `embedded:Boolean?` |
+| `CreateAssignmentRequest` | `method:String`, `signers:List<SignerReference>`, `message:String?`, mutable `reminder:String?` (`daily` or `weekly`; reapply after `copy()`), `expires_at:String?`, `copy_receiver_ids:List<String>?` (signer IDs), `entries:List<AssignmentEntry>?`, `require_scroll_to_end:Boolean?`, `max_total_credits:BigDecimal?`, `approvers:List<ApproverReference>?`, `allow_handoff:Boolean?` |
+| `CreateEnvelopeRequest` | `name:String`, `signers:List<SignerReference>`, `documents:List<EnvelopeDocumentRequest>`, `message:String?`, mutable `reminder:String?` (`daily` or `weekly`; reapply after `copy()`), `maxTotalCredits:BigDecimal?`, `idempotencyKey:String?`, `allow_handoff:Boolean?` |
 | `EnvelopeDocumentRequest` | `id:String`, `signer_ids:List<String>`, `method:String`, `entries:List<AssignmentEntry>?`, `expires_at:String?`, `copy_receiver_ids:List<String>?` |
 | `AssignmentEntry` | `page_id:String`, `fields:List<AssignmentFieldPlacement>`; individual pages may be empty when every collect signer owns a field elsewhere |
-| `AssignmentFieldPlacement` | `signer_id:String`, `field_id:String`, `display_settings:DisplaySettings?` |
+| `AssignmentFieldPlacement` | `signer_id:String`, `field_id:String`, `display_settings:DisplaySettings?`, `sign_as:String?` |
 | `DisplaySettings` | `left:Float`, `top:Float`, `width:Float`, `height:Float`, `fontSize:Float`, `fontFamily:String?`, `backgroundColor:String?` |
-| `TemplateSigner` | `role_id:String`, `id:String?` or `email:String?` for creation, `name:String?`, `whatsapp_phone_number:String?`, `verification_method:String?`, `notification_methods:List<String>?` (exactly one when supplied), `step:Int?` |
+| `TemplateSigner` | `role_id:String`, `id:String?` or `email:String?` for creation, `name:String?`, `whatsapp_phone_number:String?`, `verification_method:String?`, `notification_methods:List<String>?` (exactly one when supplied), `step:Int?`, `sign_as:String?`, `embedded:Boolean?` |
 | `CreateDocumentFromTemplateRequest` | `signers:List<TemplateSigner>`, `name:String?`, `message:String?`, `expires_at:String?`, `editor_fields:List<TemplateEditorField>?`, `tags:List<String>?` (tag names; missing names are created and merged with template defaults) |
 | `TemplateEditorField` | `field_id:String`, `value:String` |
 | `CreateFieldRequest` | `name:String`, `type:String`, `regex:String?`, `is_required:Boolean?`, `choices:List<String>?, display:String?` |
@@ -960,6 +996,7 @@ factor or recovery code through `authentication.verifyMfa` within five minutes.
 - `DocumentStatus.READY`: `metadata_ready`, `pending_signature`, `pending_identity_review`, `certificating`, `certificated`.
 - `DocumentStatus.FAILED`: `failed`, `rejected_by_signer`, `rejected_by_user`, `expired`.
 - `SocialLoginProvider.GOOGLE`: `google`.
+- `TemplateStatus` supports `New`, `Uploading`, `Uploaded`, `Processing`, `Ready` and `Failed` for template list filters.
 - `NotificationSenderType`: `USER` (`User`) and `ACCOUNT` (`Account`), for `notification_sender_type`.
 - `CostBlockingReason`: `PENDING_PAYMENT` (`PendingPayment`), `INSUFFICIENT_DOCUMENTS`
   (`InsufficientDocuments`), `INSUFFICIENT_CREDITS` (`InsufficientCredits`), for `CostEstimate.blockingReason`.
@@ -973,7 +1010,8 @@ factor or recovery code through `authentication.verifyMfa` within five minutes.
   `signer_signed_document`, `signer_rejected_document`, `document_processing_failed`.
 - `WebhookEvent`: `document_uploaded`, `document_metadata_ready`, `document_prepared`,
   `assignment_created`, `signature_requested`, `signature_reminder_sent`,
-  `signature_request_delivery_failed`, `document_ready`, `document_expiring`, `document_expired`, `signer_created`,
+  `signature_request_delivery_failed`, `signature_request_delivered`, `signature_request_opened`,
+  `document_ready`, `document_expiring`, `document_expired`, `signer_created`,
   `signer_email_verified`, `signer_whatsapp_verified`, `signer_data_confirmed`,
   `signer_signed_document`, `signer_viewed_document`, `signer_rejected_document`,
   `user_rejected_document`, `document_processing_failed`, `template_created`,
@@ -981,6 +1019,16 @@ factor or recovery code through `authentication.verifyMfa` within five minutes.
   `signer_identity_verification_failed`, `signer_identity_review_required`,
   `signer_identity_review_approved`, and `signer_identity_review_rejected`. Use `webhooks.listEventTypes()` to accept
   future server events without an SDK update.
+
+For email invitations and reminders, subscribe explicitly to `WebhookEvent.SIGNATURE_REQUEST_DELIVERED`
+(mailbox delivery) and `WebhookEvent.SIGNATURE_REQUEST_OPENED` (image load or link click).
+Each event fires at most once per message. Image blocking and automated scans make opens approximate.
+The signer is the subject and the sending document is the object, including for envelopes.
+Both events carry the same payload.
+
+```json
+{"signer_full_name":"Example Signer","signer_email":"signer@example.com","signer_whatsapp_phone_number":null,"notification_method":"email"}
+```
 
 Contract constants: `ContractStatus` (draft, active, expired, terminated), `ContractRelationType`
 (amendment, renewal, termination), `ContractAmendmentStatus` (pending, applied), and `ContractField`
@@ -1075,6 +1123,37 @@ Response 200 `data` payload (inside `{status,message,data}`); optional members d
 @return Assignment page and optional pagination metadata.
 @throws ValidationException if an explicitly supplied [accountId] is blank.
 
+### `assignments.previewReplacement`
+
+Preview the pending documents, channels and credits before replacing a signer as the sender.
+Requires a paid plan and workspace API key or login token. Preserve the document order.
+
+Wire operation: `GET /v1/documents/{documentId}/signers/{signerId}/replacement`.
+
+Request body: none.
+
+Response 200 `data`
+```json
+{"documents":[{"id":"doc-1","name":"Agreement"}],"channels":["Email"],"credits":0}
+```
+
+### `assignments.replaceSigner`
+
+Replace a pending signer with an existing workspace contact. Completed signatures and field
+placements remain. On 409, preview again and ask the sender to confirm the new scope.
+
+Wire operation: `POST /v1/documents/{documentId}/signers/{signerId}/replacement`.
+
+Request body
+```json
+{"document_ids":["doc-1"],"signer_id":"new-contact","reason":"Changed representative","max_total_credits":0}
+```
+
+Response 200 `data`
+```json
+[]
+```
+
 ### `assignments.create`
 
 Creates an assignment (`POST /documents/{documentId}/assignments`). The response includes the
@@ -1086,6 +1165,8 @@ Request body (`application/json`; optional fields may be omitted):
 ```json
 {
   "method": "collect",
+  "allow_handoff": true,
+  "approvers": [{"id": "reviewer", "verification_method": "Email"}],
   "signers": [
     {
       "id": "id-placeholder",
@@ -1105,6 +1186,7 @@ Request body (`application/json`; optional fields may be omitted):
         {
           "signer_id": "id-placeholder",
           "field_id": "example",
+          "sign_as": "Sign",
           "display_settings": {
             "left": 69,
             "top": 282,
@@ -1137,7 +1219,7 @@ Response `data` inside `{status,message,data}`:
   "document_id": "document-id-placeholder",
   "created_at": "2026-06-03T03:54:16Z",
   "sender_email": "person@example.com",
-  "method": "virtual",
+  "method": "collect",
   "expires_at": null,
   "message": "example",
   "signers": [
@@ -1218,8 +1300,8 @@ signer on a non-virtual assignment; that combination exposes
 
 Estimates assignment cost with `POST /documents/{documentId}/assignments/estimate-cost`.
 
-Request body carries only what affects pricing — signer IDs, steps, messages, expiration and
-copy receivers are deliberately omitted:
+Include signer IDs for approvals and dual capacities. The estimate preserves supplied IDs,
+steps, capacities and embedding. It omits messages, deadlines, reminders and spending limits.
 `blocking_reason` is one of `PendingPayment`, `InsufficientDocuments`, or
 `InsufficientCredits`. A digital-certificate signer adds a `SignatureDigitalCertificate`
 breakdown line worth 0.45 credits on top of its notification.
@@ -1230,8 +1312,10 @@ Request body (`application/json`; optional members may be omitted):
 ```json
 {
   "method": "collect",
-  "signers": [{"verification_method": "Whatsapp", "notification_methods": ["Whatsapp"], "sign_as": "Sign"}],
-  "entries": [{"page_id": "page-placeholder", "fields": [{"signer_id": "signer-placeholder", "field_id": "field-placeholder", "display_settings": {"left": 72, "top": 640, "width": 180, "height": 40, "fontSize": 12}}]}]
+  "allow_handoff": true,
+  "approvers": [{"id": "reviewer", "verification_method": "Email"}],
+  "signers": [{"id": "signer-placeholder", "step": 1, "embedded": false, "verification_method": "Whatsapp", "notification_methods": ["Whatsapp"], "sign_as": "Sign"}],
+  "entries": [{"page_id": "page-placeholder", "fields": [{"signer_id": "signer-placeholder", "field_id": "field-placeholder", "sign_as": "Sign", "display_settings": {"left": 72, "top": 640, "width": 180, "height": 40, "fontSize": 12}}]}]
 }
 ```
 
@@ -2333,6 +2417,14 @@ Response 200 `data` (inside `{status,message,data}`):
 @param accountId Workspace override.
 @return Root contract with amendments.
 
+### `contracts.related(documentId, expandDocument, accountId)`
+
+Use `GET /v1/accounts/{accountId}/documents/{documentId}/contract/related?expand=document` without a body. The response includes the root document in the contract family.
+
+```json
+{"resource":"document_contract","document_id":"doc-1","document":{"id":"doc-1","name":"Agreement","status":"uploaded"},"amendments":[]}
+```
+
 ### `contracts.renew`
 
 Starts the next term and reopens an expired contract.
@@ -2457,7 +2549,6 @@ Wire operation: `POST /v1/accounts/{accountId}/documents`.
 Request body (`multipart/form-data`; optional members may be omitted):
 ```json
 {
-  "team_id": "team-1",
   "file": "<binary bytes>"
 }
 ```
@@ -2466,7 +2557,7 @@ Response 200 `data` payload (inside `{status,message,data}`); optional members d
 ```json
 {
   "resource": "document",
-  "team_id": "team-1",
+  "team_id": null,
   "id": "id-placeholder",
   "account_id": "account-id-placeholder",
   "template_id": null,
@@ -2474,11 +2565,12 @@ Response 200 `data` payload (inside `{status,message,data}`); optional members d
   "status": "uploaded",
   "artifacts": {},
   "is_closed": false,
-  "signing_url": "https://example.com/resource",
+  "signing_url": null,
   "decline_reason": null,
-  "declined_by": {"resource": "signer", "id": "id-placeholder", "full_name": "Example", "email": null, "whatsapp_phone_number": null, "government_id": null, "has_accepted_terms": true},
-  "tags": [{"id": "id-placeholder", "name": "Example"}],
-  "pages": [{"id": "id-placeholder", "number": 1, "height": 1, "width": 1, "download_url": "https://example.com/resource"}],
+  "declined_by": null,
+  "tags": [],
+  "assignment": null,
+  "pages": [],
   "created_at": "2026-01-01T00:00:00Z",
   "updated_at": "2026-01-01T00:00:00Z",
   "verification_code": null,
@@ -2494,6 +2586,24 @@ supported only for PDF uploads.
 @return Uploaded document identity and initial processing state.
 @throws com.assinafy.sdk.exceptions.ValidationException on an unsupported, mismatched, empty, or
 oversized file, or when metadata accompanies a non-PDF file.
+
+### `documents.upload(fileData, fileName, teamId, accountId)`
+
+Send the team and file in one multipart request to `POST /v1/accounts/{accountId}/documents`.
+
+```json
+{"file":"<binary bytes>","team_id":"team-1"}
+```
+
+Response 200 `data`
+
+```json
+{"resource":"document","id":"doc-1","account_id":"account-1","team_id":"team-1","template_id":null,
+ "name":"Agreement.pdf","status":"uploaded","artifacts":{},"is_closed":false,"signing_url":null,
+ "decline_reason":null,"declined_by":null,"tags":[],"assignment":null,"pages":[],
+ "created_at":"2026-01-01T00:00:00Z","updated_at":"2026-01-01T00:00:00Z",
+ "verification_code":null,"verification_url":null}
+```
 
 ### `documents.list`
 
@@ -2620,6 +2730,14 @@ Response 200 `data` payload (inside `{status,message,data}`); optional members d
 @param params Search, status, pagination and sort (name or updated_at, optionally prefixed with minus).
 @param accountId Workspace override.
 @return Matching documents with pagination metadata.
+
+### `documents.search(params, expandAwaitingCertification, accountId)`
+
+Use `GET /v1/accounts/{accountId}/documents/search?expand=awaiting_certification` without a body. The response adds the queue flag to each search result.
+
+```json
+[{"resource":"document","id":"doc-1","name":"Agreement","status":"pending_signature","awaiting_certification":true}]
+```
 
 ### `documents.details`
 
@@ -3556,14 +3674,11 @@ Wire operation: `POST /v1/accounts/{accountId}/templates/{templateId}/documents`
 Request body (`application/json`; optional fields may be omitted):
 ```json
 {
-  "team_id": "team-1",
   "signers": [
     {
       "role_id": "role-id-placeholder",
+      "sign_as": "Witness",
       "id": "id-placeholder",
-      "email": "person@example.com",
-      "name": "Maria Silva",
-      "whatsapp_phone_number": "+5548999999999",
       "verification_method": "Email",
       "notification_methods": [
         "Email"
@@ -3594,7 +3709,7 @@ Response `data` inside `{status,message,data}`:
   "resource": "document",
   "id": "doc-1",
   "account_id": "account-1",
-  "team_id": "team-1",
+  "team_id": null,
   "template_id": "template-1",
   "name": "sample-contract-one-page.pdf",
   "status": "uploaded",
@@ -3632,13 +3747,33 @@ The API validates Signer-role steps and certificate restrictions; CopyReceiver r
 signing settings and Editor-role fields are filled before generation. Template reads are not
 required by this call, so documents:write is sufficient without templates:read.
 
+### `documents.createFromTemplate(templateId, options, teamId, accountId)`
+
+Send the team and role assignments to `POST /v1/accounts/{accountId}/templates/{templateId}/documents`. An optional `Idempotency-Key` goes in the request headers.
+
+```json
+{"team_id":"team-1","signers":[{"role_id":"role-1","id":"signer-1","verification_method":"Email",
+"notification_methods":["Email"],"step":1,"sign_as":"Witness","embedded":false}],"name":"Agreement","message":"Please sign",
+"editor_fields":[{"field_id":"field-1","value":"Example"}],"tags":["Legal"],
+"expires_at":"2027-01-01T00:00:00Z","max_total_credits":1}
+```
+
+Response 200 `data`
+
+```json
+{"resource":"document","id":"doc-1","account_id":"account-1","team_id":"team-1","template_id":"template-1",
+ "name":"Agreement","status":"uploaded","artifacts":{},"is_closed":false,"signing_url":null,"decline_reason":null,
+ "declined_by":null,"tags":[{"id":"tag-1","name":"Legal"}],"assignment":null,"pages":[],
+ "created_at":"2026-01-01T00:00:00Z","updated_at":"2026-01-01T00:00:00Z",
+ "verification_code":null,"verification_url":null}
+```
+
 ### `documents.estimateCostFromTemplate`
 
 Estimates the credit cost of creating a document from a template
 (`POST /accounts/{accountId}/templates/{templateId}/documents/estimate-cost`).
 
-Request body carries only what affects pricing — each role mapping's verification and
-notification channels — so signer IDs and steps are omitted. Response `data`:
+Send each role ID, capacity, verification and notification channels. Omit signer IDs and steps.
 The API checks template roles and placed Signer-role fields; certificate signing requires
 a virtual assignment. No template-read permission is required by this operation.
 
@@ -3647,7 +3782,7 @@ Wire operation: `POST /v1/accounts/{accountId}/templates/{templateId}/documents/
 Request body (`application/json`; optional members may be omitted):
 ```json
 {
-  "signers": [{"role_id": "role-id-placeholder", "verification_method": "Whatsapp", "notification_methods": ["Whatsapp"]}]
+  "signers": [{"role_id": "role-id-placeholder", "sign_as": "Witness", "verification_method": "Whatsapp", "notification_methods": ["Whatsapp"]}]
 }
 ```
 
@@ -4456,6 +4591,7 @@ Request body (`application/json`; optional fields may be omitted):
   "name": "Contrato de prestação de serviços",
   "message": "Segue o contrato e seus anexos.",
   "reminder": "weekly",
+  "allow_handoff": true,
   "max_total_credits": 1.5,
   "signers": [
     {
@@ -4464,7 +4600,8 @@ Request body (`application/json`; optional fields may be omitted):
       "notification_methods": [
         "Email"
       ],
-      "embedded": true
+      "sign_as": "Witness",
+      "embedded": false
     }
   ],
   "documents": [
@@ -4560,6 +4697,7 @@ Request body (`application/json`; optional fields may be omitted):
   "name": "Contrato de prestação de serviços",
   "message": "Segue o contrato e seus anexos.",
   "reminder": "weekly",
+  "allow_handoff": true,
   "max_total_credits": 1.5,
   "signers": [
     {
@@ -4568,7 +4706,8 @@ Request body (`application/json`; optional fields may be omitted):
       "notification_methods": [
         "Email"
       ],
-      "embedded": true
+      "sign_as": "Witness",
+      "embedded": false
     }
   ],
   "documents": [
@@ -5176,7 +5315,7 @@ Response 200 `data` payload (inside `{status,message,data}`); optional members d
 {
   "type": "text",
   "success": true,
-  "error_message": "example"
+  "error_message": ""
 }
 ```
 
@@ -5212,7 +5351,7 @@ Response 200 `data` payload (inside `{status,message,data}`); optional members d
     "field_id": "field-id-placeholder",
     "type": "text",
     "success": true,
-    "error_message": "example"
+    "error_message": ""
   }
 ]
 ```
@@ -5276,6 +5415,56 @@ Response 200 `data` payload (inside `{status,message,data}`); optional members d
 
 @param signerAccessCode One-time code from the signer's signing link.
 @return The signer's identity and stored-signature state.
+
+### `signerDocuments.getWorkflow`
+
+Read the verified participant's role and optional transfer scope.
+A null handoff disables transfer.
+
+Wire operation: `GET /v1/signers/workflow?signer-access-code=code-placeholder`.
+
+Request body: none.
+
+Response 200 `data`
+```json
+{"role":"signer","handoff":{"documents":[{"id":"doc-1","name":"Agreement"}],"channels":["Email"],"credits":0}}
+```
+
+### `signerDocuments.handoff`
+
+Transfer all pending documents once to a new recipient, preserving the channels and document
+order from `getWorkflow`. For Whatsapp, supply `whatsapp_phone_number` in place of `email`.
+Old pending links expire. On 409, refresh the workflow and confirm the new scope.
+
+Wire operation: `POST /v1/signers/handoff?signer-access-code=code-placeholder`.
+
+Request body
+```json
+{"document_ids":["doc-1"],"full_name":"Example Recipient","reason":"New representative","email":"recipient@example.com"}
+```
+
+Response 200 `data`
+```json
+[]
+```
+
+### `signerDocuments.approve`
+
+Record an explicit approval without signing. Only verified approvers may approve.
+Send the optional `scrolledToEnd` flag only after observing the end of the document.
+Use `decline` to reject. A 409 means the review is no longer pending.
+
+Wire operation: `POST /v1/signers/approve?signer-access-code=code-placeholder`.
+
+Request body
+```json
+{"scrolled_to_end":true}
+```
+
+Response 200 `data`
+```json
+[]
+```
 
 ### `signerDocuments.getCurrent`
 
@@ -6066,7 +6255,7 @@ Verifies the one-time password delivered to a signer.
 
 Wire request: `POST /verify?signer-access-code={code}`. [request] is the entire JSON body,
 `{"verification-code":"123456"}`; the body never contains `signer-access-code`. The API's
-bare success envelope is validated and returned as [Unit].
+success envelope contains an empty list. This method returns [Unit].
 
 Wire operation: `POST /v1/verify`.
 
@@ -6077,12 +6266,9 @@ Request body (`application/json`; optional members may be omitted):
 }
 ```
 
-Response 200 body; optional members depend on document state and permissions:
+Response 200 body
 ```json
-{
-  "status": 200,
-  "message": "example"
-}
+{"status":200,"message":"OK","data":[]}
 ```
 
 @param signerAccessCode Signing-link access code sent only in the query.
@@ -6113,20 +6299,16 @@ Response `data` inside `{status,message,data}`:
 Records the signer's terms acceptance.
 
 Wire request: `PUT /signers/accept-terms?signer-access-code={code}` with no JSON body. The
-bare success envelope, typically `{"status":200,"message":"Terms accepted"}`, is validated
-and returned as [Unit]. Putting the access code in a body would leave this request
-unauthenticated, so this function always sends it in the query.
+response confirms the signer’s name, email and acceptance. This method validates the
+envelope and returns [Unit].
 
 Wire operation: `PUT /v1/signers/accept-terms`.
 
 Request body: none.
 
-Response 200 body; optional members depend on document state and permissions:
+Response 200 body
 ```json
-{
-  "status": 200,
-  "message": "example"
-}
+{"status":200,"message":"OK","data":{"full_name":"Example Signer","email":"signer@example.com","has_accepted_terms":true}}
 ```
 
 @param signerAccessCode One-time signer code sent only as `signer-access-code`.
@@ -6153,8 +6335,8 @@ Uploads the signer's signature or initials as raw PNG bytes.
 
 Wire request: `POST /signature?signer-access-code={code}&type={type}&reuse={boolean}` with
 `Content-Type: image/png` and [imageData] as the complete raw body (not JSON or multipart).
-`type` defaults to `signature`; `reuse` is omitted when null. The bare success envelope is
-validated and returned as [Unit].
+`type` defaults to `signature`; `reuse` is omitted when null. The response contains an empty list.
+This method returns [Unit].
 
 Wire operation: `POST /v1/signature`.
 
@@ -6163,12 +6345,9 @@ Request body (`image/png`; optional members may be omitted):
 "<binary bytes>"
 ```
 
-Response 200 body; optional members depend on document state and permissions:
+Response 200 body
 ```json
-{
-  "status": 200,
-  "message": "example"
-}
+{"status":200,"message":"OK","data":[]}
 ```
 
 @param signerAccessCode One-time signer code sent only in the query.
@@ -6823,12 +7002,9 @@ Wire operation: `PUT /v1/signers/accept-terms`.
 
 Request body: none.
 
-Response 200 body; optional members depend on document state and permissions:
+Response 200 body
 ```json
-{
-  "status": 200,
-  "message": "example"
-}
+{"status":200,"message":"OK","data":{"full_name":"Example Signer","email":"signer@example.com","has_accepted_terms":true}}
 ```
 
 @param signerAccessCode One-time signer code sent only in the query string.
@@ -6840,7 +7016,7 @@ Verifies the signer's email or WhatsApp one-time password (`POST /verify`).
 
 Request: the access code as the `signer-access-code` query parameter and
 `{"verification-code":"123456"}` as the body — the wire key is hyphenated, and the same key
-carries a code delivered over WhatsApp. Response `data` is returned as a map. See
+carries a code delivered over WhatsApp. The returned map contains `data` with an empty list. See
 [SignerDocumentResource.verifyEmail] for the maintained version.
 
 Wire operation: `POST /v1/verify`.
@@ -6852,12 +7028,9 @@ Request body (`application/json`; optional members may be omitted):
 }
 ```
 
-Response 200 body; optional members depend on document state and permissions:
+Response 200 body
 ```json
-{
-  "status": 200,
-  "message": "example"
-}
+{"status":200,"message":"OK","data":[]}
 ```
 
 @param signerAccessCode One-time signer code sent only in the query string.
@@ -6870,8 +7043,7 @@ Uploads the signer's signature or initial image (`POST /signature`).
 
 Request: the access code, `type`, and `reuse` as query parameters, and the **raw image bytes**
 as the body with an `image/png` or `image/jpeg` content type — not multipart form data.
-Response `data` is returned as a map. See [SignerDocumentResource.uploadSignature] for the
-maintained version, which accepts PNG and JPEG.
+The method returns `Unit`. See `signerDocuments.uploadSignature` for the maintained PNG and JPEG overloads.
 
 Wire operation: `POST /v1/signature`.
 
@@ -6880,18 +7052,14 @@ Request body (`image/png`; optional members may be omitted):
 "<binary bytes>"
 ```
 
-Response 200 body; optional members depend on document state and permissions:
+Response 200 body
 ```json
-{
-  "status": 200,
-  "message": "example"
-}
+{"status":200,"message":"OK","data":[]}
 ```
 
 @param type `"signature"` or `"initial"`.
 @param imageData Raw PNG or JPEG bytes.
-@param contentType MIME type of [imageData]. The current API documents `image/png`; JPEG is
-retained for compatibility with older deployments.
+@param contentType MIME type of the image, `image/png` or `image/jpeg`.
 @param reuse Optional instruction to update whether the image can be reused.
 @throws ValidationException if the access code/type is blank, bytes are empty, or MIME type is unsupported.
 
@@ -8133,19 +8301,15 @@ Response 200 body; optional members depend on document state and permissions:
 
 Deletes the account's current logo (`DELETE /accounts/{accountId}/logo`).
 
-Request body: none. Response is the success envelope with no `data` payload:
-`{"status":200,"message":""}`.
+The SDK validates the success envelope and returns [Unit].
 
 Wire operation: `DELETE /v1/accounts/{accountId}/logo`.
 
 Request body: none.
 
-Response 200 body; optional members depend on document state and permissions:
+Response 200 body
 ```json
-{
-  "status": 200,
-  "message": "example"
-}
+{"status":200,"message":"OK","data":[]}
 ```
 
 @param accountId Stable account identifier.
@@ -8496,9 +8660,6 @@ Authorization-code exchange response:
 }
 ```
 
-## Identity verification method payloads
-
-
 ## Scheduled sending and delivery
 
 These methods are part of the live contract. Use the selected host's own credentials.
@@ -8565,6 +8726,8 @@ Request body (`application/json`; optional fields may be omitted):
 ```json
 {
   "method": "collect",
+  "allow_handoff": true,
+  "approvers": [{"id": "reviewer", "verification_method": "Email"}],
   "signers": [
     {
       "id": "example",
@@ -8584,6 +8747,7 @@ Request body (`application/json`; optional fields may be omitted):
         {
           "signer_id": "example",
           "field_id": "example",
+          "sign_as": "Sign",
           "display_settings": {
             "left": 0,
             "top": 0,
@@ -8641,6 +8805,7 @@ Request body (`application/json`; optional fields may be omitted):
   "name": "example",
   "message": "example",
   "reminder": "weekly",
+  "allow_handoff": true,
   "max_total_credits": 0,
   "signers": [
     {
@@ -8649,6 +8814,7 @@ Request body (`application/json`; optional fields may be omitted):
       "notification_methods": [
         "Email"
       ],
+      "sign_as": "Witness",
       "embedded": false
     }
   ],
@@ -8885,7 +9051,7 @@ Response 200 `data` payload:
 
 ### `signerDocuments.uploadSignature` with a content type
 
-`uploadSignature(code, imageData, type = SignatureType.INITIAL, reuse = false, contentType = "image/jpeg")` sends `POST /v1/signature?signer-access-code={code}&type=initial&reuse=false` with raw JPEG bytes and `Content-Type: image/jpeg`. PNG uses `image/png`; the original overload retains that default. Only `signature` and `initial` are valid image kinds. The response is `{"status":200,"message":"OK"}` with no data model.
+`uploadSignature(code, imageData, type = SignatureType.INITIAL, reuse = false, contentType = "image/jpeg")` sends `POST /v1/signature?signer-access-code={code}&type=initial&reuse=false` with raw JPEG bytes and `Content-Type: image/jpeg`. PNG uses `image/png`; the original overload retains that default. Only `signature` and `initial` are valid image kinds. The response is `{"status":200,"message":"OK","data":[]}` with no data model.
 
 
 ### `fields.validateAsSigner` / `fields.validateMultipleAsSigner`

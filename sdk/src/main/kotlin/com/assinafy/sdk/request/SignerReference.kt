@@ -28,7 +28,8 @@ import com.google.gson.annotations.SerializedName
  *   OTP verification must use their matching channel; biometric and certificate verification accept either. Omit to use the API's Email default.
  * @property embedded Use a short-lived embed session; the response signing URL is null.
  * @property signAs Sender-declared capacity from [com.assinafy.sdk.SignerCapacity]; null means Sign.
- *   Supported on assignments and scheduled assignments, not envelopes or template roles.
+ *   On assignments one contact may have two explicit, distinct capacities with matching settings.
+ *   On envelopes a single capacity applies to every document for this signer.
  * @property step Positive integer controlling signing order. Signers sharing a step sign in
  *   parallel; a step is activated only after the previous step completes, and each signer is
  *   notified when their step activates. If supplied for any signer it must be supplied for all,

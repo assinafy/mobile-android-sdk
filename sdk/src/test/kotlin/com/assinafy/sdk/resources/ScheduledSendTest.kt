@@ -140,7 +140,7 @@ class ScheduledSendTest {
                 { resource.schedule("doc", assignment.copy(signers = listOf(SignerReference("id", signAs = "witness"))), sendAt) },
                 { resource.estimateCost("doc", assignment.copy(signers = listOf(SignerReference(signAs = "unknown")))) },
                 { resource.scheduleEnvelope(envelope.copy(idempotencyKey = "unsupported"), sendAt) },
-                { resource.scheduleEnvelope(envelope.copy(signers = assignment.signers), sendAt) },
+                { resource.scheduleEnvelope(envelope.copy(signers = listOf(SignerReference("signer", signAs = "unknown"))), sendAt) },
                 { resource.listScheduledSends(documentId = " ") },
                 { resource.cancelScheduledSend(" ") },
                 { resource.sendScheduledNow("scheduled", " ") },
@@ -167,7 +167,7 @@ class ScheduledSendTest {
                 mock,
                 "POST",
                 "/documents/doc/assignments/estimate-cost",
-                """{"method":"virtual","signers":[{"sign_as":"Witness"}]}""",
+                """{"method":"virtual","signers":[{"id":"signer","sign_as":"Witness"}]}""",
             )
             mock.enqueue(response("""[{"signer_id":"signer","sign_as":"Witness"}]"""))
             assertThat(resource.getSignerCapacities("doc/id").single().signAs).isEqualTo(SignerCapacity.WITNESS)

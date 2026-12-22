@@ -207,9 +207,10 @@ class SignerResourceTest {
     @Test
     fun `acceptTerms puts the access code only in the query`() = runTest {
         val mock = MockApiHttpClient()
-        mock.enqueue(HttpRawResponse(200, """{"status":200,"data":{"accepted":true}}""", emptyMap()))
+        mock.enqueue(HttpRawResponse(200, """{"status":200,"data":{"full_name":"Example Signer","email":"signer@example.com","has_accepted_terms":true}}""", emptyMap()))
 
-        SignerResource(mock, "acc").acceptTerms("code-1")
+        val result = SignerResource(mock, "acc").acceptTerms("code-1")
+        assertThat(result["has_accepted_terms"]).isEqualTo(true)
 
         val call = mock.lastCall()
         assertThat(call.method).isEqualTo("PUT")
@@ -220,9 +221,10 @@ class SignerResourceTest {
     @Test
     fun `verifyEmail puts access code in query and verification code in body`() = runTest {
         val mock = MockApiHttpClient()
-        mock.enqueue(HttpRawResponse(200, """{"status":200,"data":{"verified":true}}""", emptyMap()))
+        mock.enqueue(HttpRawResponse(200, """{"status":200,"data":[]}""", emptyMap()))
 
-        SignerResource(mock, "acc").verifyEmail("code-1", "123456")
+        val result = SignerResource(mock, "acc").verifyEmail("code-1", "123456")
+        assertThat(result["data"]).isEqualTo(emptyList<Any>())
 
         val call = mock.lastCall()
         assertThat(call.method).isEqualTo("POST")

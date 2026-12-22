@@ -496,12 +496,9 @@ class SignerResource internal constructor(
      *
      * Request body: none.
      *
-     * Response 200 body; optional members depend on document state and permissions:
+     * Response 200 body
      * ```json
-     * {
-     *   "status": 200,
-     *   "message": "example"
-     * }
+     * {"status":200,"message":"OK","data":{"full_name":"Example Signer","email":"signer@example.com","has_accepted_terms":true}}
      * ```
      *
      * @param signerAccessCode One-time signer code sent only in the query string.
@@ -520,7 +517,7 @@ class SignerResource internal constructor(
      *
      * Request: the access code as the `signer-access-code` query parameter and
      * `{"verification-code":"123456"}` as the body — the wire key is hyphenated, and the same key
-     * carries a code delivered over WhatsApp. Response `data` is returned as a map. See
+     * carries a code delivered over WhatsApp. The returned map contains `data` with an empty list. See
      * [SignerDocumentResource.verifyEmail] for the maintained version.
      *
      * Wire operation: `POST /v1/verify`.
@@ -532,12 +529,9 @@ class SignerResource internal constructor(
      * }
      * ```
      *
-     * Response 200 body; optional members depend on document state and permissions:
+     * Response 200 body
      * ```json
-     * {
-     *   "status": 200,
-     *   "message": "example"
-     * }
+     * {"status":200,"message":"OK","data":[]}
      * ```
      *
      * @param signerAccessCode One-time signer code sent only in the query string.
@@ -572,12 +566,9 @@ class SignerResource internal constructor(
      * "<binary bytes>"
      * ```
      *
-     * Response 200 body; optional members depend on document state and permissions:
+     * Response 200 body
      * ```json
-     * {
-     *   "status": 200,
-     *   "message": "example"
-     * }
+     * {"status":200,"message":"OK","data":[]}
      * ```
      *
      * @param type `"signature"` or `"initial"`.
