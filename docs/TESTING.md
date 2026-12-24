@@ -273,8 +273,8 @@ Biometric/certificate checks include both notification channels.
 
 A local .env may hold ASSINAFY_BASE_URL, ASSINAFY_API_KEY and ASSINAFY_ACCOUNT_ID; keep it mode 0600.
 It is excluded from Git and Docker build contexts. Pass it explicitly with Docker's --env-file option;
-the ordinary build does not load it. Use the read-only live gate against production when its features
-are not yet deployed to sandbox. Recipient-dependent OTP, hosted biometric capture, A1/A3 completion
+the ordinary build does not load it. Use the read-only live gate against the target deployment.
+Recipient-dependent OTP, hosted biometric capture, A1/A3 completion
 and a fresh interactive Public OAuth consent require their separate fixtures; skipped tests are not
 successful live coverage. Android API/R8 compilation does not replace execution on a physical device.
 
@@ -322,6 +322,19 @@ Use a dedicated eligible workspace for retention changes. A policy update can af
 and send notices. Restore only a document created for the test. Moving a template changes the
 visibility of future sends, so use a disposable template. Never simulate signer consent or scrolling.
 Use a delivered link with an A1-certified copy to exercise the optional PAdES download.
+
+## Signature images and delivery settings
+
+Use an unassigned document and a disposable email contact. Estimate the virtual assignment,
+set a credit ceiling, enable `requireSignatureImage` and create it with a unique `idempotencyKey`.
+An explicit same-key request should return the same assignment without a second invitation.
+For schedules, omit the key and cancel the pending send before its deadline. Use the template
+request overload to price the image setting. Check `SignerEmailFailed` in personal email settings
+and workspace policy. It must be absent from push preferences. Keep shared settings unchanged.
+
+A signer without stored images can receive `SignatureMissing` on a virtual document with the
+requirement enabled. Collect signing also requires initials. Use only the signer's own images
+and explicit consent. Keep live test files and credentials outside the repository.
 
 ## Approvals and transfers
 

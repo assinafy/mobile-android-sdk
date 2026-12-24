@@ -457,7 +457,7 @@ class AssignmentResourceTest {
         val mock = MockApiHttpClient()
         mock.enqueue(
             successResponse(
-                """[{"sent_at":1710000000,"header":"H","body":"B","buttons":[{"text":"Abrir"}],"phone_number":"+5511999990001","signer_id":"s1"}]""",
+                """[{"sent_at":1710000000,"header":"H","body":"OTP 123456","buttons":[{"text":"Abrir"}],"phone_number":"+5511999990001","signer_id":"s1"}]""",
             ),
         )
 
@@ -468,6 +468,8 @@ class AssignmentResourceTest {
         assertThat(notifications).hasSize(1)
         assertThat(notifications[0].phoneNumber).isEqualTo("+5511999990001")
         assertThat(notifications[0].buttons[0].text).isEqualTo("Abrir")
+        assertThat(notifications[0].body).isEqualTo("OTP 123456")
+        assertThat(notifications[0].toString()).doesNotContain("123456", "+5511999990001")
     }
 
     @Test

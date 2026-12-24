@@ -45,9 +45,16 @@ class WebhookResourceTest {
     }
 
     @Test
-    fun `email delivery and open events are opt in`() = runTest {
-        val mock = MockApiHttpClient(successResponse("""{"events":["signature_request_delivered","signature_request_opened"]}"""))
-        val events = listOf(WebhookEvent.SIGNATURE_REQUEST_DELIVERED, WebhookEvent.SIGNATURE_REQUEST_OPENED)
+    fun `email delivery and participant events are opt in`() = runTest {
+        val mock = MockApiHttpClient(successResponse("""{"events":["signature_request_delivered","signature_request_opened","document_approved","approval_rejected","signer_handoff","signer_replaced"]}"""))
+        val events = listOf(
+            WebhookEvent.SIGNATURE_REQUEST_DELIVERED,
+            WebhookEvent.SIGNATURE_REQUEST_OPENED,
+            WebhookEvent.DOCUMENT_APPROVED,
+            WebhookEvent.APPROVAL_REJECTED,
+            WebhookEvent.SIGNER_HANDOFF,
+            WebhookEvent.SIGNER_REPLACED,
+        )
         val request = RegisterWebhookRequest("https://example.com/webhook", "ops@example.com", events)
 
         val result = WebhookResource(mock, "acc").register(request)

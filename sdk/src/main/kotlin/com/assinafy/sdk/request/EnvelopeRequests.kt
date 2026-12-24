@@ -21,6 +21,10 @@ data class CreateEnvelopeRequest(
     val maxTotalCredits: BigDecimal? = null,
     val idempotencyKey: String? = null,
 ) {
+    /** Require a signature image on all documents, including later additions, except for certificate signing. Reapply after data-class copy. */
+    @SerializedName("require_signature_image")
+    var requireSignatureImage: Boolean? = null
+
     /** Allow eligible verified signers to transfer once on paid plans. Reapply after data-class copy. */
     @SerializedName("allow_handoff")
     var allowHandoff: Boolean? = null

@@ -880,6 +880,9 @@ class SignerDocumentResource internal constructor(
      * Wire request:
      * `POST /documents/{documentId}/assignments/{assignmentId}?signer-access-code={code}` with a
      * JSON-array body. Virtual assignments must first call [confirmData], then send an empty array.
+     * A virtual assignment sent with require_signature_image needs a stored signature. Collect
+     * needs both signature and initials images. Check hasSignature and hasInitial on the signer,
+     * then call [uploadSignature] for any missing image the signer supplies.
      * Certificate signers use the hosted signing page. For other methods the API returns the
      * assignment with the current signer’s items, no invitation links and limited contact data.
      * Send scrolled_to_end=true only after the signer actually reaches the end.
@@ -998,7 +1001,8 @@ class SignerDocumentResource internal constructor(
     }
 
     /**
-     * Signs several virtual-method documents for the same signer.
+     * Signs several virtual-method documents for the same signer. A document that requires
+     * a signature image can return SignatureMissing until the signer supplies one.
      *
      * Wire request: `PUT /signers/documents/sign-multiple?signer-access-code={code}` with the
      * complete body `{"document_ids":["doc_1","doc_2"]}`. The documented success payload is an
@@ -1206,10 +1210,7 @@ class SignerDocumentResource internal constructor(
      *
      * Wire operation: `POST /v1/signature`.
      *
-     * Request body (`image/png`; optional members may be omitted):
-     * ```json
-     * "<binary bytes>"
-     * ```
+     * Send the raw PNG file as the request body.
      *
      * Response 200 body
      * ```json
@@ -1230,6 +1231,7 @@ class SignerDocumentResource internal constructor(
 
     /**
      * Uploads PNG or JPEG signature/initial bytes with their matching MIME type.
+     * A malformed image returns SignatureImageInvalid and an empty drawing returns SignatureImageBlank.
      *
      * Wire operation: `POST /v1/signature?signer-access-code={code}&type={type}&reuse={boolean}`.
      * Request body: raw [imageData], with Content-Type [contentType] (`image/png` or `image/jpeg`).
@@ -1276,8 +1278,8 @@ class SignerDocumentResource internal constructor(
      * Downloads the signer's stored signature or initials.
      *
      * Wire request: `GET /signature/{type}?signer-access-code={code}` with no body. The path type
-     * and access code are URL-encoded. The response is returned unchanged as PNG [ByteArray]
-     * content; a missing stored image surfaces as the API's `404` exception.
+     * and access code are URL-encoded. The SDK returns the image bytes unchanged. A missing
+     * stored image raises an API exception with status `404`.
      *
      * Wire operation: `GET /v1/signature/{signatureType}`.
      *

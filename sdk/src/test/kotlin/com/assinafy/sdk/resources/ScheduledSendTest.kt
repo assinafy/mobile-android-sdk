@@ -53,12 +53,13 @@ class ScheduledSendTest {
         runTest {
             val mock = MockApiHttpClient(response(scheduled))
             assignment.requireScrollToEnd = true
+            assignment.requireSignatureImage = false
             val result = AssignmentResource(mock, "account").schedule(" doc/id ", assignment, sendAt)
             assertCall(
                 mock,
                 "POST",
                 "/documents/doc%2Fid/scheduled-sends",
-                """{"method":"virtual","signers":[{"id":"signer","sign_as":"Witness"}],"message":"Invitation","require_scroll_to_end":true,"max_total_credits":0.50,"send_at":$sendAt}""",
+                """{"method":"virtual","signers":[{"id":"signer","sign_as":"Witness"}],"message":"Invitation","require_scroll_to_end":true,"require_signature_image":false,"max_total_credits":0.50,"send_at":$sendAt}""",
             )
             assertThat(result.status).isEqualTo(ScheduledSendStatus.PENDING)
             assertThat(result.documentIds).containsExactly("doc")
@@ -72,12 +73,13 @@ class ScheduledSendTest {
     fun `envelope schedule reuses normalized envelope payload without idempotency header`() =
         runTest {
             val mock = MockApiHttpClient(response(scheduled.replace("assignment", "envelope")))
+            envelope.requireSignatureImage = true
             AssignmentResource(mock, "default").scheduleEnvelope(envelope, sendAt, "account/id")
             assertCall(
                 mock,
                 "POST",
                 "/accounts/account%2Fid/scheduled-sends",
-                """{"name":"Example","signers":[{"id":"signer"}],"documents":[{"id":"doc","signer_ids":["signer"],"method":"virtual"}],"send_at":$sendAt}""",
+                """{"name":"Example","signers":[{"id":"signer"}],"documents":[{"id":"doc","signer_ids":["signer"],"method":"virtual"}],"require_signature_image":true,"send_at":$sendAt}""",
             )
             assertThat(mock.lastCall().idempotencyKey).isNull()
         }
@@ -139,6 +141,7 @@ class ScheduledSendTest {
                 { resource.schedule("doc", assignment.copy(signers = listOf(SignerReference(signAs = SignerCapacity.SIGN))), sendAt) },
                 { resource.schedule("doc", assignment.copy(signers = listOf(SignerReference("id", signAs = "witness"))), sendAt) },
                 { resource.estimateCost("doc", assignment.copy(signers = listOf(SignerReference(signAs = "unknown")))) },
+                { resource.schedule("doc", assignment.copy().apply { idempotencyKey = "unsupported" }, sendAt) },
                 { resource.scheduleEnvelope(envelope.copy(idempotencyKey = "unsupported"), sendAt) },
                 { resource.scheduleEnvelope(envelope.copy(signers = listOf(SignerReference("signer", signAs = "unknown"))), sendAt) },
                 { resource.listScheduledSends(documentId = " ") },

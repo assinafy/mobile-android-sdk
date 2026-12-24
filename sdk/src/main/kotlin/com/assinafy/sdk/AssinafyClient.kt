@@ -132,7 +132,7 @@ class AssinafyClient internal constructor(
                 message = request.message,
                 expiresAt = request.expiresAt,
                 copyReceivers = request.copyReceivers,
-            ),
+            ).apply { requireSignatureImage = request.requireSignatureImage },
         )
         val document = if (request.waitForReady) documents.details(upload.id) else upload
         logger.info("Upload + signature workflow completed", mapOf("documentId" to upload.id))

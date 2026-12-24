@@ -1,8 +1,12 @@
 package com.assinafy.sdk.http
 
+import com.assinafy.sdk.ApiErrorCode
 import com.assinafy.sdk.AssinafyClient
 import com.assinafy.sdk.AssinafyClientConfig
 import com.assinafy.sdk.exceptions.ApiException
+import com.assinafy.sdk.exceptions.NetworkException
+import com.assinafy.sdk.request.CreateAssignmentRequest
+import com.assinafy.sdk.request.SignerReference
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import mockwebserver3.MockResponse
@@ -18,6 +22,47 @@ import java.io.IOException
 import java.util.concurrent.TimeUnit
 
 class OkHttpApiClientTest {
+
+    @Test
+    fun `lost assignment responses require explicit same-key recovery`() {
+        MockWebServer().use { server ->
+            server.start()
+            server.enqueue(MockResponse.Builder().onResponseStart(SocketEffect.ShutdownConnection).build())
+            server.enqueue(envelope("""{"id":"original","method":"virtual"}"""))
+            val client = AssinafyClient.create(AssinafyClientConfig(token = "token", baseUrl = server.url("/v1").toString()))
+            val request = CreateAssignmentRequest(signers = listOf(SignerReference.ofId("signer"))).apply {
+                idempotencyKey = "key-1"
+                requireSignatureImage = true
+            }
+            fun create() = runBlocking { client.assignments.create("doc", request) }
+            assertThatThrownBy { create() }.isInstanceOf(NetworkException::class.java)
+            assertThat(server.requestCount).isEqualTo(1)
+            assertThat(create().id).isEqualTo("original")
+            repeat(2) {
+                val sent = server.takeRequest()
+                assertThat(sent.method).isEqualTo("POST")
+                assertThat(sent.target).isEqualTo("/v1/documents/doc/assignments")
+                assertThat(sent.headers["Idempotency-Key"]).isEqualTo("key-1")
+                assertThat(sent.body!!.utf8()).contains("\"require_signature_image\":true").doesNotContain("key-1")
+            }
+        }
+    }
+
+    @Test
+    fun `email quota refusal exposes the retry delay without replaying the invitation`() {
+        MockWebServer().use { server ->
+            server.start()
+            server.enqueue(MockResponse(code = 429, headers = headersOf("Retry-After", "1"), body = """{"status":429,"code":"FreePlanEmailLimit"}"""))
+            server.enqueue(envelope())
+            val client = AssinafyClient.create(AssinafyClientConfig(apiKey = "key", baseUrl = server.url("/v1").toString()))
+            val request = CreateAssignmentRequest(signers = listOf(SignerReference.ofId("signer")))
+            val error = runCatching { runBlocking { client.assignments.create("doc", request) } }.exceptionOrNull() as ApiException
+            assertThat(error.code).isEqualTo(ApiErrorCode.FREE_PLAN_EMAIL_LIMIT)
+            assertThat(error.retryAfter).isEqualTo(1L)
+            assertThat(server.requestCount).isEqualTo(1)
+            assertThat(server.takeRequest().headers["Idempotency-Key"]).isNull()
+        }
+    }
 
     @Test
     fun `team upload is atomic and localized signer calls stay credential free`() {

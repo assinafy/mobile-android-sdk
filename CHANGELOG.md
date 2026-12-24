@@ -2,6 +2,21 @@
 
 All notable changes to the Assinafy Android SDK will be documented in this file.
 
+## [2.17.0] - 2026-12-24
+
+### Added
+
+- Require a signature image for virtual signing on assignments, envelopes and template documents, including scheduled sends and the upload workflow.
+- Send an optional idempotency key when creating an assignment.
+- Read and update signer email delivery failure alerts in personal email preferences and workspace policy.
+- Subscribe to document approvals, rejected approvals, signer handoffs and sender replacements.
+- Read API refusal codes and ordered field errors from `ApiException`, and use named document upload and processing states.
+
+### Fixed
+
+- Allow OAuth signer creation when the grant lacks the optional email lookup scope and preserve undeliverable email errors.
+- Keep WhatsApp message content and phone numbers out of notification diagnostics.
+
 ## [2.16.0] - 2026-12-22
 
 ### Added

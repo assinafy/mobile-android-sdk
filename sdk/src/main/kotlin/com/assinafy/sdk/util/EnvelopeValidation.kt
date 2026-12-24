@@ -46,6 +46,7 @@ internal object EnvelopeValidation {
             "message" to request.message,
             "reminder" to request.reminder,
             "allow_handoff" to request.allowHandoff,
+            "require_signature_image" to request.requireSignatureImage,
             "signers" to signers,
             "documents" to request.documents.map { documentBody(it, signers) },
             "max_total_credits" to request.maxTotalCredits,

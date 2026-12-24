@@ -1,5 +1,7 @@
 package com.assinafy.sdk.resources
 
+import com.assinafy.sdk.ApiErrorCode
+import com.assinafy.sdk.exceptions.ApiException
 import com.assinafy.sdk.exceptions.ValidationException
 import com.assinafy.sdk.helper.MockApiHttpClient
 import com.assinafy.sdk.http.HttpRawResponse
@@ -259,6 +261,34 @@ class SignerResourceTest {
 
         assertThat(result.id).isEqualTo("existing")
         assertThat(mock.calls.none { it.method == "POST" }).isTrue
+    }
+
+    @Test
+    fun `only a missing OAuth read scope can skip signer lookup`() = runTest {
+        val request = CreateSignerRequest("Example", "person@example.com")
+        val mock = MockApiHttpClient()
+        val resource = SignerResource(mock, "acc")
+        val challenge = """Bearer error="insufficient_scope", scope="documents:read""""
+        mock.enqueue(HttpRawResponse(403, "{}", mapOf("WWW-Authenticate" to challenge)))
+        mock.enqueue(HttpRawResponse(200, """{"status":200,"data":{"id":"new"}}""", emptyMap()))
+        assertThat(resource.create(request).id).isEqualTo("new")
+        assertThat(mock.calls.map { it.method }).containsExactly("GET", "POST")
+        assertThat(mock.lastCall()).isEqualTo(
+            MockApiHttpClient.Call("POST", "/accounts/acc/signers", """{"full_name":"Example","email":"person@example.com"}"""),
+        )
+        mock.enqueue(HttpRawResponse(403, "{}", emptyMap()))
+        assertThatThrownBy { runBlocking { resource.create(request) } }.isInstanceOf(ApiException::class.java)
+        assertThat(mock.calls.map { it.method }).containsExactly("GET", "POST", "GET")
+    }
+
+    @Test
+    fun `an undeliverable address is never recovered as a duplicate`() = runTest {
+        val mock = MockApiHttpClient()
+        mock.enqueue(HttpRawResponse(200, emptyListJson, emptyMap()))
+        mock.enqueue(HttpRawResponse(400, """{"status":400,"code":"InvalidEmail"}""", emptyMap()))
+        val failure = runCatching { SignerResource(mock, "acc").create(CreateSignerRequest("Example", "person@example.com")) }.exceptionOrNull()
+        assertThat((failure as ApiException).code).isEqualTo(ApiErrorCode.INVALID_EMAIL)
+        assertThat(mock.calls.map { it.method }).containsExactly("GET", "POST")
     }
 
     @Test

@@ -11,6 +11,13 @@ Account calls use an API key or scoped bearer token. Signer calls use the creden
 and their access code. Download links carry their own token. Public OAuth uses PKCE without a client
 secret; internal token-exchange grants are outside the Android client.
 
+Creation of assignments, envelopes and template documents accepts an optional
+`Idempotency-Key` header. For assignments, OAuth needs `documents:read` as well as
+`documents:write` for a replay to return the original assignment. Scheduling accepts no key.
+All three creation paths support `require_signature_image`. The setting also applies to
+scheduled assignments and envelopes. Personal email preferences and workspace policies
+include `SignerEmailFailed`. Personal push preferences exclude it.
+
 ## Accounts
 
 | Operation | SDK entry point | API security schemes |
@@ -206,6 +213,9 @@ secret; internal token-exchange grants are outside the Android client.
 | `POST /v1/signers/downloads/{token}/resend` | `signerDocuments.resendCertifiedCopyByToken` | Public |
 
 ## Signers
+
+`signers.create` can reuse a contact by email with `documents:read`. When the optional lookup
+reports that this scope is missing, the SDK submits the creation once with `documents:write`.
 
 | Operation | SDK entry point | API security schemes |
 |---|---|---|

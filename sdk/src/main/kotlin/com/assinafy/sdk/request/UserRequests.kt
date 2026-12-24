@@ -1,5 +1,6 @@
 package com.assinafy.sdk.request
 
+import com.assinafy.sdk.NotificationEvent
 import com.google.gson.annotations.SerializedName
 
 /**
@@ -35,6 +36,10 @@ data class UpdateNotificationPreferencesRequest(
     @SerializedName("ContractExpired") val contractExpired: Boolean? = null,
     @SerializedName("ContractRenewed") val contractRenewed: Boolean? = null,
 ) {
+    /** Receive email when a signature invitation cannot be delivered. Reapply after data-class copy. */
+    @SerializedName(NotificationEvent.SIGNER_EMAIL_FAILED)
+    var signerEmailFailed: Boolean? = null
+
     /** Monthly free document allowance nearly used up. */
     @SerializedName("PlanLimitNear")
     var planLimitNear: Boolean? = null
@@ -53,6 +58,7 @@ data class UpdateNotificationPreferencesRequest(
         documentProcessingFailed,
         templateProcessingFailed,
         signerWhatsappFailed,
+        signerEmailFailed,
         contractRenewalNotice,
         contractExpiring,
         contractExpired,

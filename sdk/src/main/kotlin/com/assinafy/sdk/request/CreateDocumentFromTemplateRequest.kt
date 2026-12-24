@@ -36,6 +36,13 @@ data class CreateDocumentFromTemplateRequest(
     @SerializedName("max_total_credits") val maxTotalCredits: BigDecimal? = null,
     @Transient val idempotencyKey: String? = null,
 ) {
+    /** Require a signature image for virtual signing except with a digital certificate. Pricing is unchanged. Reapply after data-class copy. */
+    @SerializedName("require_signature_image")
+    var requireSignatureImage: Boolean? = null
+
     @SerializedName("team_id")
     internal var teamId: String? = null
+
+    internal fun withSigners(signers: List<TemplateSigner>) =
+        copy(signers = signers).also { it.requireSignatureImage = requireSignatureImage }
 }

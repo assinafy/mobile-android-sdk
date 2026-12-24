@@ -632,8 +632,7 @@ class WebhookResource internal constructor(
      * Response `data` inside `{status,message,data}`:
      * ```json
      * {
-     *   "secret": "whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw",
-     *   "previous_secret_expires_at": "2026-10-30T15:00:00Z"
+     *   "secret": "whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw"
      * }
      * ```
      * @param endpointId Endpoint identifier.
@@ -651,7 +650,7 @@ class WebhookResource internal constructor(
      * Request body (`application/json`; optional fields may be omitted):
      * ```json
      * {
-     *   "keep_previous": false
+     *   "keep_previous": true
      * }
      * ```
      *

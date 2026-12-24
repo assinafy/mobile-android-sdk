@@ -5,6 +5,18 @@ import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 
 /**
+ * One validation failure returned by the API.
+ *
+ * @property field Wire field path, including nested names or list indices, or null for the whole request.
+ * @property code Stable classification, including contract-specific codes.
+ * @property message Localized description that can include input details.
+ */
+data class ApiFieldError(val field: String?, val code: String, val message: String) {
+    /** Omits the server message from diagnostics. */
+    override fun toString(): String = "ApiFieldError(field=$field, code=$code)"
+}
+
+/**
  * Thrown when the API returns a non-2xx status (HTTP status or envelope `status`).
  *
  * @property statusCode the HTTP/envelope status code.
@@ -36,6 +48,19 @@ class ApiException private constructor(
     },
     cause,
 ) {
+    /** Machine-readable refusal, when supplied. See [com.assinafy.sdk.ApiErrorCode]. */
+    val code: String? = (responseData as? Map<*, *>)?.get("code") as? String
+
+    /** Ordered validation failures, empty when the API only supplies a message. */
+    val fieldErrors: List<ApiFieldError> = ((responseData as? Map<*, *>)?.get("errors") as? List<*>).orEmpty().mapNotNull { item ->
+        val error = item as? Map<*, *> ?: return@mapNotNull null
+        ApiFieldError(
+            error["field"] as? String,
+            error["code"] as? String ?: return@mapNotNull null,
+            error["message"] as? String ?: return@mapNotNull null,
+        )
+    }
+
     /** `X-Rate-Limit-Limit`: requests allowed in the current window, or `null` when not sent. */
     val rateLimitLimit: Int? = headers.header("x-rate-limit-limit")?.toIntOrNull()
 

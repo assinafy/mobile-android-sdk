@@ -17,6 +17,7 @@ internal object AssignmentValidation {
     fun normalise(request: CreateAssignmentRequest, estimate: Boolean = false): Map<String, Any?> {
         ApiValidator.requireCreditCeiling(request.maxTotalCredits)
         ApiValidator.requireReminderFrequency(request.reminder)
+        ApiValidator.requireIdempotencyKey(request.idempotencyKey)
         val method = ApiValidator.requireNonBlank(request.method, "Assignment method")
         if (method != AssignmentMethod.VIRTUAL && method != AssignmentMethod.COLLECT) {
             throw ValidationException("Assignment method must be virtual or collect")
@@ -76,6 +77,7 @@ internal object AssignmentValidation {
                 request.maxTotalCredits?.let { put("max_total_credits", it) }
                 request.message?.let { put("message", it) }
                 request.expiresAt?.let { put("expires_at", it.trim()) }
+                request.requireSignatureImage?.let { put("require_signature_image", it) }
                 request.requireScrollToEnd?.let { put("require_scroll_to_end", it) }
                 request.reminder?.let { put("reminder", it) }
                 request.copyReceivers?.let { put("copy_receiver_ids", it.map { id -> ApiValidator.requireNonBlank(id, "Copy receiver signer ID") }) }

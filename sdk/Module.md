@@ -26,6 +26,10 @@ Paid plans can request approvals before signing and allow one-time signer handof
 Read the verified participant's role with `signerDocuments.getWorkflow`. An approver can
 approve or decline. A sender can preview and replace a pending signer with a workspace contact.
 Signers may act in two capacities on one assignment with a single invitation and signature.
+Assignments, templates and envelopes can require a stored signature image. Collect signing
+requires signature and initials images. Certificate signing needs neither. Use an optional
+idempotency key for immediate creation only. Inspect ApiException.code and fieldErrors on refusal.
+Personal email and workspace policy settings include signer email delivery failures.
 Assignments can require scrolling to the end. Report that action only after observing it on the
 signing page. Pick-one fields use the choices stored when the assignment was created.
 A signer can choose a persistent page and email language. The client's optional `acceptLanguage`

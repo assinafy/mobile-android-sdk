@@ -10,7 +10,7 @@ Coroutine-first Kotlin client for the [Assinafy API v1](https://api.assinafy.com
 - SDK build: Kotlin 2.5.0, Gradle 9.9.4, AGP 9.5.3, and JDK 25 LTS.
 
 ```kotlin
-dependencies { implementation("com.assinafy:assinafy-android-sdk:2.16.0") }
+dependencies { implementation("com.assinafy:assinafy-android-sdk:2.17.0") }
 ```
 
 The AAR declares `INTERNET` and ships consumer R8 rules. See [API_REFERENCE.md](docs/API_REFERENCE.md) for every operation and payload, [API_COVERAGE.md](docs/API_COVERAGE.md) for the endpoint map, and [TESTING.md](docs/TESTING.md) for test tiers.
@@ -57,17 +57,15 @@ Run these account operations on a trusted backend or with an authorized OAuth to
 val uploaded = backend.documents.upload(pdfBytes, "agreement.pdf")
 val document = backend.documents.waitUntilReady(uploaded.id)
 val signer = backend.signers.create(CreateSignerRequest("Example Person", "person@example.com"))
-val request = CreateAssignmentRequest(
-    maxTotalCredits = BigDecimal.ZERO,
-    signers = listOf(SignerReference.over(signer.id, NotificationMethod.EMAIL)),
-)
+val request = CreateAssignmentRequest(signers = listOf(SignerReference.ofId(signer.id)), maxTotalCredits = BigDecimal.ZERO)
 val estimate = backend.assignments.estimateCost(document.id, request)
-require(estimate.hasSufficientResources != false)
+require(estimate.hasSufficientResources == true && estimate.totalCredits == 0.0)
+request.idempotencyKey = requestId
 val assignment = backend.assignments.create(document.id, request)
-val invitationUrl = assignment.signingUrls.orEmpty().firstOrNull { it.signerId == signer.id }?.url // Email: resend page; otherwise null
+val invitationUrl = assignment.signingUrls?.firstOrNull { it.signerId == signer.id }?.url
 ```
 
-For `collect`, use IDs from `document.pages` and `fields.list()` in `entries`; every signer must own at least one field overall, although an individual page may use `fields = emptyList()`. For `virtual`, confirm signer data and submit `entries = emptyList()` when signing. Estimate first whenever cost or entitlement can block creation.
+Generate and store a unique `requestId` per document before sending. Reuse the key only after a lost creation response. OAuth also needs `documents:read` to retrieve the assignment. For `collect`, place at least one field per signer in `entries` using IDs from `document.pages` and `fields.list()`. For `virtual`, confirm signer data and pass an empty list as `fieldValues`.
 
 | Verification | Notification | Requirements and completion |
 |---|---|---|
@@ -76,7 +74,7 @@ For `collect`, use IDs from `document.pages` and `fields.list()` in `entries`; e
 | `IdDocumentFaceMatchBasic` | `Email` or `Whatsapp` | Valid CPF, entitlement, consent, and hosted capture |
 | `DigitalCertificate` | `Email` or `Whatsapp` | CPF/CNPJ, entitlement, `virtual`, signer alone in the step; ICP-Brasil A1/A3 on the hosted page |
 
-Send one method, both, or neither; the API infers the missing side and defaults both to Email. An empty list also requests inference. Each signer uses one channel. Use `estimateCost` for pricing. The example caps extra credits at zero.
+The API infers a missing method and defaults to Email. An empty list also requests inference. Each signer uses one channel. Use `estimateCost` for pricing. This example caps extra credits at zero.
 
 The returned Email URL is an invitation-resend page, without document access. Use the `accessCode` from the delivered invitation without logging it. A signer may idempotently disable reminders with `stopReminders(accessCode)`. This example is for Email/Whatsapp; biometric and certificate signing follow the flows below:
 
@@ -87,12 +85,14 @@ val workflow = signerClient.signerDocuments.getWorkflow(accessCode)
 require(workflow.role == ParticipantRole.SIGNER)
 val documentToSign = signerClient.signerDocuments.getCurrent(self.id, accessCode)
 signerClient.signerDocuments.confirmData(documentToSign.id, accessCode, ConfirmSignerDataRequest(email = "person@example.com"))
+require(acceptedTerms)
 signerClient.signerDocuments.acceptTerms(accessCode)
 val page = signerClient.signerDocuments.getAssignment(accessCode, null, expandEnvelope = true, expandScrollToEnd = true)
-require(page.requireScrollToEnd != true || reachedEnd)
+require(confirmedSignature && (page.requireScrollToEnd != true || reachedEnd))
 signerClient.signerDocuments.sign(page.id, requireNotNull(page.assignment).id, accessCode, fieldValues, scrolledToEnd = reachedEnd)
 ```
-Set `request.requireScrollToEnd = true` before creation or scheduling to require scrolling. Set `reachedEnd` only from the signer’s actual interaction with this document. For a `choice` field, submit one of its `choices` exactly.
+Set `acceptedTerms`, `confirmedSignature` and `reachedEnd` only from actual signer actions. Set `request.requireScrollToEnd = true` to require scrolling. For a `choice` field, submit the exact selected text.
+To require an image for virtual signing, set `requireSignatureImage = true` on the assignment, envelope or template request. Check `self.hasSignature` and `self.hasInitial`. Before signing, upload a missing image supplied by the signer with `signerClient.signerDocuments.uploadSignature(accessCode, png, SignatureType.SIGNATURE)`. Collect also needs initials via `SignatureType.INITIAL`. Certificate signers need neither image.
 For biometrics, read `getIdentityVerification(accessCode)`. Only when `canStart == true`, obtain explicit consent, call `startIdentityVerification(accessCode, consent = true)`, and open the hosted URL; never log or store it. Pending/InReview/Approved/Declined/Abandoned sessions cannot be replaced. The account reviews with `assignments.getIdentityVerification`, downloads only the named images for temporary use, and calls `reviewIdentityVerification`; rejection cancels the document.
 
 For `DigitalCertificate`, open the delivered invitation in a compatible browser. Assinafy runs the A1/A3 handshake; the app never receives the private key or calls the browser-extension routes. After every signature and review completes:
@@ -123,12 +123,13 @@ The sender can use `assignments.previewReplacement(documentId, signerId)` follow
 To send multiple PDFs together, upload and wait for `metadata_ready` on each, then estimate and create:
 
 ```kotlin
-val envelopeRequest = CreateEnvelopeRequest("Example", listOf(SignerReference.ofId(signer.id)), readyDocumentIds.map { EnvelopeDocumentRequest(it, listOf(signer.id)) }, idempotencyKey = requestId)
+val envelopeRequest = CreateEnvelopeRequest("Example", listOf(SignerReference.ofId(signer.id)), readyDocumentIds.map { EnvelopeDocumentRequest(it, listOf(signer.id)) }, idempotencyKey = envelopeRequestId)
 val envelopeCost = backend.envelopes.estimateCost(envelopeRequest)
 val ceiling = BigDecimal(requireNotNull(envelopeCost.totalCredits).toString())
 val envelope = backend.envelopes.create(envelopeRequest.copy(maxTotalCredits = ceiling).apply {
     reminder = envelopeRequest.reminder
     allowHandoff = envelopeRequest.allowHandoff
+    requireSignatureImage = envelopeRequest.requireSignatureImage
 })
 backend.envelopes.activities(envelope.id, ListParams(page = 1, perPage = 20))
 ```
@@ -141,11 +142,13 @@ For embedding, register an HTTPS origin through `embeddedSigning.addOrigin` on y
 
 ## Scheduled sends and delivery
 
-For envelope scheduling, build `scheduledRequest` without an `idempotencyKey`. Reapply `reminder` and `allowHandoff` after `copy()`.
+Omit `idempotencyKey` when scheduling assignments or envelopes. After `copy()`, reapply mutable options such as `reminder`, `approvers`, `allowHandoff`, `requireScrollToEnd` and `requireSignatureImage`.
 
 With an active paid plan or contract, use `assignments.schedule(document.id, request, sendAt)` with Unix seconds one hour to 90 days ahead, or `scheduleEnvelope(scheduledRequest, sendAt)`. Nothing is sent or charged until execution. Follow `listScheduledSends`; `nextAttemptAt` identifies a pending send postponed by the daily limit. Cancel with `cancelScheduledSend`, or execute with `sendScheduledNow`; a refused immediate send remains pending. Expirations must be at least two hours after send time.
 
 Pass `signAs = SignerCapacity.WITNESS` when constructing `SignerReference` for an immediate or scheduled assignment; read it with `getSignerCapacities`. Use `documents.setWatchers(document.id, contactIds)` for completion emails without access or files, and `assignments.getNotificationHistory(document.id)` for delivery/open times. Estimate an envelope reminder with `envelopes.estimateResendCost` before resending. See [payloads and host availability](docs/API_REFERENCE.md).
+
+For email delivery failures, use `signerEmailFailed` in personal email preferences and `NotificationEvent.SIGNER_EMAIL_FAILED` in workspace policy. Push settings exclude this event.
 
 Use `signAs` per envelope signer or template role. For two capacities on one assignment, repeat the exact ID with matching settings and two distinct explicit `signAs` values. For `collect`, set the capacity on each of that contact’s fields and cover both. The contact receives one invitation and signs once. Reapply `signAs` after copying a field or role.
 
@@ -161,7 +164,7 @@ val verifier = WebhookVerifier(requireNotNull(endpoint.secret))
 require(verifier.verifySignature(rawBody, headers["webhook-id"], headers["webhook-timestamp"], headers["webhook-signature"]))
 ```
 
-Subscribe to `WebhookEvent.SIGNATURE_REQUEST_DELIVERED` and `WebhookEvent.SIGNATURE_REQUEST_OPENED` for invitation and reminder emails. Automated scans can trigger opens. `testEndpoint` sends a test delivery. For overlap during rotation, use `rotateEndpointSecret(id, keepPrevious=true)` and switch before `previousSecretExpiresAt` (24 hours). Verification uses HMAC-SHA256, constant-time checking, and a 300-second replay window. Process the event only afterward and make consumers idempotent by `webhook-id`.
+Subscribe to `WebhookEvent.SIGNATURE_REQUEST_DELIVERED` and `WebhookEvent.SIGNATURE_REQUEST_OPENED` for invitation and reminder emails. Automated scans can trigger opens. `testEndpoint` sends a test delivery. For overlap during rotation, use `rotateEndpointSecret(id, keepPrevious=true)` and switch before `previousSecretExpiresAt` (24 hours). Verification uses HMAC-SHA256, constant-time checking, and a 300-second replay window. Process the event only afterward and make consumers idempotent by `webhook-id`. For approvals and transfers, include `DOCUMENT_APPROVED`, `APPROVAL_REJECTED`, `SIGNER_HANDOFF` and `SIGNER_REPLACED`.
 
 ## Contract management
 
@@ -183,7 +186,7 @@ For amendments, send `parentDocumentId`, `relationType`, and only the delta, the
 `client` exposes `authentication`, `oauth`, `workspaces`, `teams`, `documents`, `signers`, `signerDocuments`, `assignments`, `templates`, `fields`, `tags`, `contracts`, `envelopes`, `embeddedSigning`, `users`, and `webhooks`. Normal responses unwrap `{status,message,data}`; OAuth uses flat RFC objects. Lists return `PaginatedResult`, with header metadata and the `per-page` query.
 
 - `ValidationException`: input rejected before network I/O.
-- `ApiException`: non-2xx HTTP/envelope response, including data, challenge, and rate limits.
+- Read `ApiException.statusCode`, `code`, `fieldErrors`, `challenge` and `retryAfter`. For `ApiErrorCode.SIGNATURE_MISSING`, request the image before the next signing attempt.
 - `OAuthException`: flat OAuth error.
 - `NetworkException`: I/O failure. Coroutine cancellation is preserved.
 

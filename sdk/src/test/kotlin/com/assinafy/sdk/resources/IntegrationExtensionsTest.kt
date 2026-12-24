@@ -7,6 +7,7 @@ import com.assinafy.sdk.helper.MockApiHttpClient
 import com.assinafy.sdk.http.HttpRawResponse
 import com.assinafy.sdk.request.ConfirmSignerDataRequest
 import com.assinafy.sdk.request.ListParams
+import com.assinafy.sdk.request.UpdateNotificationPreferencesRequest
 import com.google.gson.JsonParser
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
@@ -78,6 +79,26 @@ class IntegrationExtensionsTest {
         assertThatThrownBy { runBlocking { resource.updateNotificationPolicy("account", mapOf("invalid" to true)) } }.isInstanceOf(ValidationException::class.java)
         assertThatThrownBy { runBlocking { resource.updateNotificationPolicy("account") } }.isInstanceOf(ValidationException::class.java)
         assertThat(mock.callCount()).isEqualTo(calls)
+    }
+
+    @Test
+    fun `signer email failures are configurable for email and workspace policy only`() = runTest {
+        val mock = MockApiHttpClient()
+        val users = UserResource(mock)
+        val settings = """{"SignerEmailFailed":false}"""
+        mock.enqueue(response(settings))
+        val result = users.updateNotificationPreferences(UpdateNotificationPreferencesRequest().apply { signerEmailFailed = false })
+        check(mock, "PUT", "/users/self/notification-preferences", settings)
+        assertThat(result.signerEmailFailed).isFalse()
+        mock.enqueue(response("""{"SignerEmailFailed":true}"""))
+        assertThat(users.getNotificationPreferences().signerEmailFailed).isTrue()
+        check(mock, "GET", "/users/self/notification-preferences")
+        val events = mapOf(NotificationEvent.SIGNER_EMAIL_FAILED to false)
+        mock.enqueue(response("""{"events":$settings}"""))
+        assertThat(WorkspaceResource(mock).updateNotificationPolicy("account", events).events).isEqualTo(events)
+        check(mock, "PUT", "/accounts/account/notification-policy", """{"events":$settings}""")
+        assertThatThrownBy { runBlocking { users.updatePushPreferences(events) } }.isInstanceOf(ValidationException::class.java)
+        assertThat(mock.callCount()).isEqualTo(3)
     }
 
     @Test

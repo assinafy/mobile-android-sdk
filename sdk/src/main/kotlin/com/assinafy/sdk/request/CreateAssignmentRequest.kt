@@ -76,6 +76,10 @@ data class CreateAssignmentRequest(
     @SerializedName("entries") val entries: List<AssignmentEntry>? = null,
     @SerializedName("max_total_credits") val maxTotalCredits: BigDecimal? = null,
 ) {
+    /** Optional Idempotency-Key for immediate creation only. Reapply after data-class copy. */
+    @Transient
+    var idempotencyKey: String? = null
+
     /** Allow eligible verified signers to transfer once on paid plans. Reapply after data-class copy. */
     @SerializedName("allow_handoff")
     var allowHandoff: Boolean? = null
@@ -83,6 +87,10 @@ data class CreateAssignmentRequest(
     /** Paid-plan reviewers who must all approve before signing. Reapply after data-class copy. */
     @SerializedName("approvers")
     var approvers: List<ApproverReference>? = null
+
+    /** Require a stored signature image for virtual signing. Certificate signers are exempt. Reapply after data-class copy. */
+    @SerializedName("require_signature_image")
+    var requireSignatureImage: Boolean? = null
 
     /** Whether every signer must scroll to the end before signing. Reapply after data-class copy. */
     @SerializedName("require_scroll_to_end")

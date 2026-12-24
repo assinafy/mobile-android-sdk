@@ -34,6 +34,15 @@ object SdkConstants {
 
 /** Document status values and status groups used by readiness polling. */
 object DocumentStatus {
+    /** File transfer is in progress. */
+    const val UPLOADING = "uploading"
+
+    /** File transfer finished and metadata processing has yet to start. */
+    const val UPLOADED = "uploaded"
+
+    /** The service is preparing the document pages. */
+    const val METADATA_PROCESSING = "metadata_processing"
+
     /** Metadata is ready and the document can receive a new assignment. */
     const val METADATA_READY = "metadata_ready"
 
@@ -207,6 +216,18 @@ object WebhookEvent {
     /** A signing assignment was created. */
     const val ASSIGNMENT_CREATED = "assignment_created"
 
+    /** A reviewer approved a document. */
+    const val DOCUMENT_APPROVED = "document_approved"
+
+    /** A reviewer declined the approval request. */
+    const val APPROVAL_REJECTED = "approval_rejected"
+
+    /** A signer transferred their pending request to another person. */
+    const val SIGNER_HANDOFF = "signer_handoff"
+
+    /** The sender replaced a pending signer. */
+    const val SIGNER_REPLACED = "signer_replaced"
+
     /** A signer was notified of a signature request. */
     const val SIGNATURE_REQUESTED = "signature_requested"
 
@@ -302,6 +323,123 @@ object CostBlockingReason {
 
     /** The workspace lacks credits for the paid verification or notification methods. */
     const val INSUFFICIENT_CREDITS = "InsufficientCredits"
+}
+
+/** Common refusal and field codes returned by [com.assinafy.sdk.exceptions.ApiException]. */
+object ApiErrorCode {
+    /** Confirm the signer’s data before signing. */
+    const val SIGNER_DATA_UNCONFIRMED = "SignerDataUnconfirmed"
+
+    /** Continue on the hosted digital certificate page. */
+    const val DIGITAL_CERTIFICATE_REQUIRED = "DigitalCertificateRequired"
+
+    /** Verify the email code first. */
+    const val EMAIL_VERIFICATION_REQUIRED = "EmailVerificationRequired"
+
+    /** Verify the WhatsApp code first. */
+    const val WHATSAPP_VERIFICATION_REQUIRED = "WhatsappVerificationRequired"
+
+    /** Complete hosted identity verification first. */
+    const val IDENTITY_VERIFICATION_REQUIRED = "IdentityVerificationRequired"
+
+    /** Ask the signer to accept the terms. */
+    const val TERMS_NOT_ACCEPTED = "TermsNotAccepted"
+
+    /** Supply a PNG or JPEG image. */
+    const val SIGNATURE_IMAGE_INVALID = "SignatureImageInvalid"
+
+    /** Ask the signer to provide a nonblank image. */
+    const val SIGNATURE_IMAGE_BLANK = "SignatureImageBlank"
+
+    /** A signature image is required. */
+    const val SIGNATURE_MISSING = "SignatureMissing"
+
+    /** An initials image is required. */
+    const val INITIALS_MISSING = "InitialsMissing"
+
+    /** Wait for the signer to reach the end of the document. */
+    const val SCROLL_TO_END_REQUIRED = "ScrollToEndRequired"
+
+    /** The workspace has no remaining document allowance or credits for another document. */
+    const val INSUFFICIENT_DOCUMENTS = CostBlockingReason.INSUFFICIENT_DOCUMENTS
+
+    /** The workspace cannot pay for this operation. */
+    const val INSUFFICIENT_CREDITS = CostBlockingReason.INSUFFICIENT_CREDITS
+
+    /** Ask the signer for a deliverable email address. */
+    const val INVALID_EMAIL = "InvalidEmail"
+
+    /** The plan excludes this operation. */
+    const val PLAN_RESTRICTED = "PlanRestricted"
+
+    /** The caller is no longer an active member. */
+    const val INACTIVE_WORKSPACE_MEMBER = "InactiveWorkspaceMember"
+
+    /** The signer count exceeds the plan limit. */
+    const val FREE_PLAN_SIGNER_LIMIT = "FreePlanSignerLimit"
+
+    /** The user cannot sign in. */
+    const val USER_INACTIVE = "UserInactive"
+
+    /** The application needs additional consent. */
+    const val INSUFFICIENT_SCOPE = "InsufficientScope"
+
+    /** Read the current document state before continuing. */
+    const val DOCUMENT_NOT_READY = "DocumentNotReady"
+
+    /** The document no longer accepts this action. */
+    const val DOCUMENT_CLOSED = "DocumentClosed"
+
+    /** Guarded deletion preserved an assigned document. */
+    const val DOCUMENT_ASSIGNED = "DocumentAssigned"
+
+    /** Open documents prevent deletion. */
+    const val ENVELOPE_OPEN = "EnvelopeOpen"
+
+    /** The envelope no longer accepts documents or reminders. */
+    const val ENVELOPE_CLOSED = "EnvelopeClosed"
+
+    /** The price exceeds the caller’s credit ceiling. Nothing was charged. */
+    const val CREDIT_CEILING_EXCEEDED = "CreditCeilingExceeded"
+
+    /** An earlier request with this key is still running. */
+    const val IDEMPOTENCY_KEY_IN_USE = "IdempotencyKeyInUse"
+
+    /** The tag is still attached. */
+    const val TAG_IN_USE = "TagInUse"
+
+    /** The document exists but has no contract terms. */
+    const val NO_CONTRACT_TERMS = "NoContractTerms"
+
+    /** A paid subscription blocks deletion. */
+    const val ACTIVE_PAID_SUBSCRIPTION = "ActivePaidSubscription"
+
+    /** Documents are pending on an active subscription. */
+    const val PENDING_DOCUMENTS = "PendingDocuments"
+
+    /** A shared paid workspace blocks deletion. */
+    const val SHARED_WORKSPACE_PAID_PLAN = "SharedWorkspacePaidPlan"
+
+    /** An active contract blocks deletion. */
+    const val ACTIVE_CONTRACT = "ActiveContract"
+
+    /** Read the latest contract before submitting changes. */
+    const val CONTRACT_CHANGED = "ContractChanged"
+
+    /** The workspace owner must enable their own second factor first. */
+    const val OWNER_MFA_REQUIRED = "OwnerMfaRequired"
+
+    /** The daily invitation limit was reached. Check Retry-After. */
+    const val FREE_PLAN_EMAIL_LIMIT = "FreePlanEmailLimit"
+
+    /** A required field is missing. */
+    const val REQUIRED = "Required"
+
+    /** The service does not recognize this field. */
+    const val UNKNOWN_FIELD = "UnknownField"
+
+    /** The submitted field is invalid. */
+    const val INVALID = "Invalid"
 }
 
 /** Delivery failure codes returned on email and WhatsApp notification history. */
@@ -552,6 +690,9 @@ object NotificationEvent {
     /** Template Processing Failed notification. */
     const val TEMPLATE_PROCESSING_FAILED = "TemplateProcessingFailed"
 
+    /** An invitation email could not be delivered. Available for email and workspace policy only. */
+    const val SIGNER_EMAIL_FAILED = "SignerEmailFailed"
+
     /** Signer Whatsapp Failed notification. */
     const val SIGNER_WHATSAPP_FAILED = "SignerWhatsappFailed"
 
@@ -577,7 +718,7 @@ object NotificationEvent {
     const val SIGNER_IDENTITY_REVIEW_REQUIRED = "SignerIdentityReviewRequired"
 
     /** Every workspace policy event. */
-    val ALL = setOf(DOCUMENT_COMPLETED, SIGNER_DECLINED, DOCUMENT_CANCELLED, DOCUMENT_ABOUT_TO_EXPIRE, DOCUMENT_EXPIRED, DOCUMENT_EXPIRATION_RESET, DOCUMENT_PROCESSING_FAILED, TEMPLATE_PROCESSING_FAILED, SIGNER_WHATSAPP_FAILED, CONTRACT_RENEWAL_NOTICE, CONTRACT_EXPIRING, CONTRACT_EXPIRED, CONTRACT_RENEWED, SIGNER_VIEWED, SIGNER_SIGNED, SIGNER_IDENTITY_REVIEW_REQUIRED)
+    val ALL = setOf(DOCUMENT_COMPLETED, SIGNER_DECLINED, DOCUMENT_CANCELLED, DOCUMENT_ABOUT_TO_EXPIRE, DOCUMENT_EXPIRED, DOCUMENT_EXPIRATION_RESET, DOCUMENT_PROCESSING_FAILED, TEMPLATE_PROCESSING_FAILED, SIGNER_EMAIL_FAILED, SIGNER_WHATSAPP_FAILED, CONTRACT_RENEWAL_NOTICE, CONTRACT_EXPIRING, CONTRACT_EXPIRED, CONTRACT_RENEWED, SIGNER_VIEWED, SIGNER_SIGNED, SIGNER_IDENTITY_REVIEW_REQUIRED)
 
     /** Events available as personal push preferences. */
     val PUSH = setOf(SIGNER_VIEWED, SIGNER_SIGNED, DOCUMENT_COMPLETED, SIGNER_DECLINED, DOCUMENT_ABOUT_TO_EXPIRE, DOCUMENT_EXPIRED, SIGNER_IDENTITY_REVIEW_REQUIRED, SIGNER_WHATSAPP_FAILED)

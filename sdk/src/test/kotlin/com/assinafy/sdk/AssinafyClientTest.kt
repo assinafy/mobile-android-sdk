@@ -236,9 +236,12 @@ class AssinafyClientTest {
                 signers = listOf(
                     UploadAndRequestSignaturesRequest.SignerEntry(name = "John", email = "john@example.com"),
                 ),
-            ),
+            ).apply { requireSignatureImage = true },
         )
 
+        val send = mock.calls.single { it.path == "/documents/doc-1/assignments" }
+        assertThat(send.method).isEqualTo("POST")
+        assertThat(send.body).contains("\"require_signature_image\":true")
         assertThat(result.document.id).isEqualTo("doc-1")
         assertThat(result.document.status).isEqualTo("pending_signature")
         assertThat(result.assignment.id).isEqualTo("asg-1")

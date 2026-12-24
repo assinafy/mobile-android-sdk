@@ -128,9 +128,9 @@ class UserResource internal constructor(
     }
 
     /**
-     * Retrieves settings with `GET /users/self/notification-preferences`.
+     * Retrieves settings with `GET /users/self/notification-preferences`. Third-party OAuth apps receive 403.
      *
-     * Request body/query: none. Response `data` always contains all nine booleans:
+     * Request body/query: none. Response `data` always contains all personal email settings.
      *
      * Wire operation: `GET /v1/users/self/notification-preferences`.
      *
@@ -148,6 +148,7 @@ class UserResource internal constructor(
      *   "DocumentProcessingFailed": true,
      *   "TemplateProcessingFailed": true,
      *   "SignerWhatsappFailed": true,
+     *   "SignerEmailFailed": true,
      *   "ContractRenewalNotice": true,
      *   "ContractExpiring": true,
      *   "ContractExpired": true,
@@ -165,10 +166,10 @@ class UserResource internal constructor(
     ) { http.get("/users/self/notification-preferences") }
 
     /**
-     * Merges settings with `PUT /users/self/notification-preferences`.
+     * Merges settings with `PUT /users/self/notification-preferences`. Third-party OAuth apps receive 403.
      *
      * Request body is a non-empty subset such as `{"DocumentCompleted":false,"SignerDeclined":true}`.
-     * Omitted keys retain their current value. Response `data` is the complete nine-boolean map documented by
+     * Omitted keys retain their current value. Response `data` is the full preference map documented by
      * [getNotificationPreferences].
      *
      * Wire operation: `PUT /v1/users/self/notification-preferences`.
@@ -185,6 +186,7 @@ class UserResource internal constructor(
      *   "DocumentProcessingFailed": true,
      *   "TemplateProcessingFailed": true,
      *   "SignerWhatsappFailed": true,
+     *   "SignerEmailFailed": true,
      *   "ContractRenewalNotice": true,
      *   "ContractExpiring": true,
      *   "ContractExpired": true,
@@ -206,6 +208,7 @@ class UserResource internal constructor(
      *   "DocumentProcessingFailed": true,
      *   "TemplateProcessingFailed": true,
      *   "SignerWhatsappFailed": true,
+     *   "SignerEmailFailed": true,
      *   "ContractRenewalNotice": true,
      *   "ContractExpiring": true,
      *   "ContractExpired": true,

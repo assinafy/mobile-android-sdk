@@ -90,6 +90,11 @@ class AssignmentResource internal constructor(
     /**
      * Creates an assignment (`POST /documents/{documentId}/assignments`). The response includes the
      * per-signer `signing_urls` and a `summary`.
+     * Set `request.idempotencyKey` to send an optional `Idempotency-Key` header. Reuse it only for
+     * the same document after an uncertain response. The server returns the existing assignment
+     * without charging or inviting twice. OAuth needs documents:read to retrieve it by key.
+     * Set `requireSignatureImage` to require a stored signature for virtual signing. Certificate
+     * signers are exempt. Collect requires signature and initials images regardless of this flag.
      *
      * Wire operation: `POST /v1/documents/{documentId}/assignments`
      *
@@ -134,6 +139,7 @@ class AssignmentResource internal constructor(
      *   ],
      *   "message": "example",
      *   "require_scroll_to_end": true,
+     *   "require_signature_image": true,
      *   "reminder": "weekly",
      *   "expires_at": "2027-01-02T12:00:00Z",
      *   "copy_receiver_ids": [
@@ -233,7 +239,7 @@ class AssignmentResource internal constructor(
         val body = AssignmentValidation.normalise(request)
         logger.info("Creating assignment", mapOf("documentId" to docId, "signers" to request.signers.size))
         return call("Failed to create assignment", Assignment::class.java) {
-            http.post("/documents/${pathSegment(docId)}/assignments", toJson(body))
+            http.postIdempotent("/documents/${pathSegment(docId)}/assignments", toJson(body), request.idempotencyKey)
         }
     }
 
@@ -818,7 +824,7 @@ class AssignmentResource internal constructor(
     }
 
     /**
-     * Schedules an assignment under an active paid plan or contract without sending or charging now. sendAt is Unix seconds, one hour to 90 days ahead. The server checks expiration is at least two hours later. Requires documents:write. Only one pending send may include a document; the job checks every five minutes. Creation is not retried. A later failure records its reason and notifies the scheduling member (or active owners if the member left).
+     * Schedules an assignment under an active paid plan or contract without sending or charging now. sendAt is Unix seconds, one hour to 90 days ahead. The server checks expiration is at least two hours later. Requires documents:write. Leave idempotencyKey null. Only one pending send may include a document; the job checks every five minutes. Creation is not retried. A later failure records its reason and notifies the scheduling member (or active owners if the member left).
      *
      * Wire operation: `POST /v1/documents/{documentId}/scheduled-sends`.
      *
@@ -863,6 +869,7 @@ class AssignmentResource internal constructor(
      *   ],
      *   "message": "example",
      *   "require_scroll_to_end": true,
+     *   "require_signature_image": true,
      *   "reminder": "weekly",
      *   "expires_at": "2027-01-02T12:00:00Z",
      *   "copy_receiver_ids": [
@@ -900,6 +907,7 @@ class AssignmentResource internal constructor(
     ): ScheduledSend {
         val id = pathSegment(requireId(documentId, "Document ID"))
         ApiValidator.requireSendAt(sendAt)
+        if (request.idempotencyKey != null) throw ValidationException("Scheduled assignments do not support idempotency keys")
         val body = AssignmentValidation.normalise(request) + mapOf("send_at" to sendAt)
         return call(
             "Failed to schedule assignment",
@@ -919,6 +927,7 @@ class AssignmentResource internal constructor(
      *   "message": "example",
      *   "reminder": "weekly",
      *   "allow_handoff": true,
+     *   "require_signature_image": true,
      *   "max_total_credits": 0,
      *   "signers": [
      *     {

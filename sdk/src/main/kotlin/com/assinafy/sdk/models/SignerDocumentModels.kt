@@ -16,8 +16,8 @@ import com.google.gson.annotations.SerializedName
  * @property verificationMethod Requested identity-verification method; see [com.assinafy.sdk.VerificationMethod].
  * @property governmentId CPF or CNPJ on record, or `null`.
  * @property hasAcceptedTerms Whether this signer has accepted Assinafy's terms.
- * @property hasSignature Whether a stored signature PNG exists.
- * @property hasInitial Whether a stored initials PNG exists.
+ * @property hasSignature Whether a stored signature image exists.
+ * @property hasInitial Whether a stored initials image exists.
  * @property isSignatureReusable Whether the signer allowed the stored images to be reused in
  * future signing processes.
  */

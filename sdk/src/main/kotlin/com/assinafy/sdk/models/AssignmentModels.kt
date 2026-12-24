@@ -163,7 +163,6 @@ data class ResendEmailResponse(
  * Action button embedded in a rendered WhatsApp notification.
  *
  * @property text Button label shown to the signer.
- * @property embedded Whether this signer requires an embed session.
  * @property url Optional URL opened by the button.
  */
 data class WhatsappNotificationButton(
@@ -192,4 +191,7 @@ data class WhatsappNotification(
     @SerializedName("buttons") val buttons: List<WhatsappNotificationButton> = emptyList(),
     @SerializedName("phone_number") val phoneNumber: String? = null,
     @SerializedName("signer_id") val signerId: String? = null,
-)
+) {
+    /** Omits the recipient, verification codes and rendered content from diagnostics. */
+    override fun toString(): String = "WhatsappNotification(sentAt=$sentAt, signerId=$signerId)"
+}

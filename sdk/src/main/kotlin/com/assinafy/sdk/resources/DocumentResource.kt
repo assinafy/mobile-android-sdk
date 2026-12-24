@@ -1403,6 +1403,7 @@ class DocumentResource internal constructor(
      *   ],
      *   "name": "sample-contract-one-page.pdf",
      *   "message": "Message to the signers",
+     *   "require_signature_image": true,
      *   "expires_at": "2027-01-30T23:59:00Z",
      *   "tags": [
      *     "example"
@@ -1447,7 +1448,7 @@ class DocumentResource internal constructor(
      * @param signers Non-empty role-mapped signers; this list replaces [options]' signer list.
      * Optional maxTotalCredits caps spending. idempotencyKey sends Idempotency-Key for an explicit retry of the same creation.
      *
-     * @param options Optional generated name, message, expiration, editor fields, tags, credit ceiling and idempotency key.
+     * @param options Optional name, message, expiration, editor fields, tags, signature image requirement, credit ceiling and idempotency key.
      * @param accountId Account override; otherwise the client's default account is used.
      * @return Uploaded document; assignment is null until asynchronous generation completes.
      * @throws ValidationException for blank identifiers, missing signer identity or invalid channels.
@@ -1460,7 +1461,7 @@ class DocumentResource internal constructor(
         signers: List<TemplateSigner>,
         options: CreateDocumentFromTemplateRequest = CreateDocumentFromTemplateRequest(signers = signers),
         accountId: String? = null,
-    ): DocumentDetails = createFromTemplate(templateId, options.copy(signers = signers), teamId = null, accountId)
+    ): DocumentDetails = createFromTemplate(templateId, options.withSigners(signers), teamId = null, accountId)
 
     /**
      * Creates a document directly in [teamId] or, with null, under the template’s team if it has one. A different team is refused.
@@ -1469,7 +1470,7 @@ class DocumentResource internal constructor(
      *
      * Request body
      * ```json
-     * {"team_id":"team-1","signers":[{"role_id":"role-1","id":"signer-1","verification_method":"Email",
+     * {"team_id":"team-1","require_signature_image":true,"signers":[{"role_id":"role-1","id":"signer-1","verification_method":"Email",
      * "notification_methods":["Email"],"step":1,"sign_as":"Witness","embedded":false}],"name":"Agreement","message":"Please sign",
      * "editor_fields":[{"field_id":"field-1","value":"Example"}],"tags":["Legal"],
      * "expires_at":"2027-01-01T00:00:00Z","max_total_credits":1}
@@ -1509,7 +1510,7 @@ class DocumentResource internal constructor(
         }
         // Role-dependent steps and certificate compatibility are checked by the API using its template.
         logger.info("Creating document from template", mapOf("templateId" to tmplId, "accountId" to accId))
-        val request = options.copy(signers = normalized)
+        val request = options.withSigners(normalized)
         request.teamId = teamId?.let { requireId(it, "Team ID") }
         val body = toJson(request)
         return call("Failed to create document from template", DocumentDetails::class.java) {
@@ -1562,7 +1563,33 @@ class DocumentResource internal constructor(
         templateId: String,
         signers: List<TemplateSigner>,
         accountId: String? = null,
+    ): com.assinafy.sdk.models.CostEstimate = estimateCostFromTemplate(templateId, CreateDocumentFromTemplateRequest(signers), accountId)
+
+    /**
+     * Prices template roles with the optional signature image requirement. The requirement does
+     * not change the price. Only roles, capacities, verification and notification settings and
+     * [CreateDocumentFromTemplateRequest.requireSignatureImage] are sent.
+     *
+     * Wire operation: `POST /v1/accounts/{accountId}/templates/{templateId}/documents/estimate-cost`.
+     *
+     * Request body
+     * ```json
+     * {"require_signature_image":true,"signers":[{"role_id":"role-1","sign_as":"Witness",
+     * "verification_method":"Email","notification_methods":["Email"]}]}
+     * ```
+     * Response 200 `data`
+     * ```json
+     * {"documents":1,"credits":0,"needs_extra_document":false,"extra_document_cost":0,
+     * "total_credits":0,"breakdown":[],"document_balance":5,"credit_balance":10,
+     * "has_sufficient_resources":true,"blocking_reason":null,"message":null}
+     * ```
+     */
+    suspend fun estimateCostFromTemplate(
+        templateId: String,
+        options: CreateDocumentFromTemplateRequest,
+        accountId: String? = null,
     ): com.assinafy.sdk.models.CostEstimate {
+        val signers = options.signers
         val tmplId = requireId(templateId, "Template ID")
         val accId = accountId(accountId)
         ApiValidator.requireAtLeastOne(signers, "template signer")
@@ -1576,7 +1603,7 @@ class DocumentResource internal constructor(
                 signer.notificationMethods?.let { put("notification_methods", it) }
             }
         }
-        val body = toJson(mapOf("signers" to costSigners))
+        val body = toJson(mapOf("signers" to costSigners, "require_signature_image" to options.requireSignatureImage))
         return call("Failed to estimate cost from template", com.assinafy.sdk.models.CostEstimate::class.java) {
             http.post("/accounts/${pathSegment(accId)}/templates/${pathSegment(tmplId)}/documents/estimate-cost", body)
         }

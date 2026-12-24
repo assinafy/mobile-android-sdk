@@ -47,15 +47,31 @@ JSON responses use the envelope:
 {"status":200,"message":"OK","data":{}}
 ```
 
-Error responses use the same structure; `data` may contain field-specific details:
+Use `ApiException.code` for a machine-readable refusal and `fieldErrors` for ordered
+`ApiFieldError(field, code, message)` entries. A null field applies to the whole request.
+Field paths preserve dots and list indices. A missing code yields null and an absent list
+yields an empty list. Use `ApiErrorCode` constants and handle unfamiliar codes generically.
+The full response remains available in `responseData`.
 
 ```json
 {
-  "status": 422,
-  "message": "Validation failed",
-  "data": {"email": ["Email is invalid"]}
+  "status": 400,
+  "message": "Email is invalid",
+  "code": "InvalidEmail",
+  "errors": [{"field":"email","code":"Invalid","message":"Email is invalid"}],
+  "data": null
 }
 ```
+
+For signing, `SignatureMissing` and `InitialsMissing` identify missing images. Ask the signer to
+supply the image and use `signerDocuments.uploadSignature` with `SignatureType.SIGNATURE` or
+`SignatureType.INITIAL`. Use raw PNG or JPEG and the matching MIME type. A blank or malformed
+image returns `SignatureImageBlank` or `SignatureImageInvalid`. Confirm the signer still wants
+to sign before submitting again. Certificate signing continues in the hosted browser.
+
+A contract read with HTTP 404 and `NoContractTerms` identifies an existing document with no
+terms. A missing document has no such code. For deletion restrictions inspect the individual
+codes in `responseData` under `restrictions` before deciding how to proceed.
 
 The SDK retries HTTP 429 responses up to twice for GET, HEAD, and OPTIONS, honoring
 `Retry-After`/`X-Rate-Limit-Reset` with a 30-second cap. Mutation requests disable redirects and automatic connection retries and are sent at most once. It then
@@ -70,7 +86,7 @@ Failures are:
 | Exception | Meaning |
 |---|---|
 | `ValidationException` | A local required-field, format, range, file, or configuration check failed. No request is sent. |
-| `ApiException` | HTTP or envelope status was not 2xx. Inspect `statusCode`, `responseData`, and `challenge` (the parsed `WWW-Authenticate: Bearer` challenge, if any); do not branch on human-readable text, and redact response data before logging because servers can echo sensitive input. A `429` also carries `retryAfter` (`Retry-After`, seconds) and `rateLimitLimit`, `rateLimitRemaining`, `rateLimitReset` (`X-Rate-Limit-*`); each is `null` when the header was absent. |
+| `ApiException` | HTTP or envelope status was not 2xx. Inspect `statusCode`, `code`, `fieldErrors`, `responseData` and `challenge` (the parsed `WWW-Authenticate: Bearer` challenge, if any); do not branch on human-readable text, and redact response data before logging because servers can echo sensitive input. A `429` also carries `retryAfter` (`Retry-After`, seconds) and `rateLimitLimit`, `rateLimitRemaining`, `rateLimitReset` (`X-Rate-Limit-*`); each is `null` when the header was absent. |
 | `NetworkException` | DNS, TLS, connection, timeout, or response-read failure. |
 | `OAuthException` | An OAuth endpoint or authorization redirect reported a flat `{error, error_description}` failure. Branch on `error`, never on message text. |
 | `AssinafyException` | Common SDK base exception and response-decoding failures. |
@@ -106,6 +122,8 @@ user information, a query, or a fragment is rejected. All clients require HTTPS 
 | `oauth` | OAuth 2.1 authorization-code flow with PKCE, refresh, revocation, userinfo, discovery |
 | `workspaces` | Accounts, themes, logos, account statistics |
 | `documents` | Documents, artifacts, public document access, template instantiation, document tags |
+| `envelopes` | Multi-document invitations, updates, reminders, cancellation and downloads |
+| `embeddedSigning` | Allowed origins and single-use signing sessions |
 | `contracts` | Contract terms, filters, amendments, family reads, renewal and termination |
 | `signers` | Account-scoped signer CRUD and compatibility signer-flow aliases |
 | `signerDocuments` | Complete credentialless signer-facing signing flow |
@@ -120,7 +138,8 @@ user information, a query, or a fragment is rejected. All clients require HTTPS 
 
 `uploadAndRequestSignatures(request)` is a local orchestration helper. It validates signer input,
 uploads the PDF, always waits for metadata readiness, finds or creates each signer by email, then
-creates a virtual assignment. `waitForReady` controls only the final document refresh. It returns
+creates a virtual assignment with the requested `requireSignatureImage` setting.
+`waitForReady` controls only the final document refresh. It returns
 `UploadAndRequestSignaturesResult(document, assignment, signerIds)`. A failure after upload can leave
 the uploaded document in the account; callers that require rollback should delete that document
 explicitly after deciding that deletion is safe.
@@ -330,6 +349,7 @@ validation entries. Membership, CPF/CNPJ, plan and existing-state rules are enfo
 | `delete(documentId, unassignedOnly)` | `DELETE /v1/documents/{documentId}?unassigned_only=...` | none; `true` refuses deletion after assignment | `Unit` |
 | `rename(documentId, name)` | `PATCH /v1/documents/{documentId}` | `{"name":string}`; maximum 255 characters; only before assignment in `uploaded`/`metadata_ready` | `DocumentDetails` |
 | `createFromTemplate(templateId, signers, options, accountId)` | `POST /v1/accounts/{accountId}/templates/{templateId}/documents` | `CreateDocumentFromTemplateRequest`; function `signers` replaces `options.signers` | `DocumentDetails` |
+| `estimateCostFromTemplate(templateId, options, accountId)` | `POST /v1/accounts/{accountId}/templates/{templateId}/documents/estimate-cost` | Role settings and optional `require_signature_image` from `CreateDocumentFromTemplateRequest` | `CostEstimate` |
 | `estimateCostFromTemplate(templateId, signers, accountId)` | `POST /v1/accounts/{accountId}/templates/{templateId}/documents/estimate-cost` | `{"signers":[{"role_id":string,"verification_method":string?,"notification_methods":[string]?}]}` | `CostEstimate` |
 | `verify(hash)` | `GET /v1/documents/{documentSignatureHash}/verify` (public) | none | `DocumentVerification` |
 | `getPublic(documentId)` | `GET /v1/public/documents/{documentId}` (public) | none | `PublicDocumentInfo` |
@@ -466,8 +486,9 @@ in a JSON body.
 | `confirmData(documentId, accessCode, ConfirmSignerDataRequest)` | `PUT /v1/documents/{documentId}/signers/confirm-data?signer-access-code=...` | `email`, `whatsapp_phone_number`, `has_accepted_terms`; legacy name/ID extensions remain opt-in | `Signer` |
 | `acceptTerms(accessCode)` | `PUT /v1/signers/accept-terms?signer-access-code=...` | none | `Unit` |
 | `stopReminders(accessCode)` | `PUT /v1/signers/stop-reminders?signer-access-code=...` | none; idempotently disables automatic reminders | `Unit` |
+| `uploadSignature(accessCode, imageData, type, reuse, contentType)` | `POST /v1/signature?signer-access-code=...&type=...&reuse=...` | Raw PNG or JPEG with matching content type | `Unit` |
 | `uploadSignature(accessCode, imageData, type, reuse)` | `POST /v1/signature?signer-access-code=...&type=...&reuse=...` | Raw PNG bytes, `Content-Type: image/png` | `Unit` |
-| `downloadSignature(accessCode, type)` | `GET /v1/signature/{type}?signer-access-code=...` | none | Raw PNG `ByteArray` |
+| `downloadSignature(accessCode, type)` | `GET /v1/signature/{type}?signer-access-code=...` | none | Raw image `ByteArray` |
 | `list(signerId, accessCode, ListParams)` | `GET /v1/signers/{signerId}/documents?signer-access-code=...` | Query uses only `page`, `per-page` | `PaginatedResult<DocumentDetails>` |
 | `search(signerId, accessCode, search)` | `GET /v1/signers/{signerId}/documents/search?signer-access-code=...&search=...` | none | `PaginatedResult<DocumentDetails>` |
 | `download(signerId, documentId, artifactName, accessCode)` | `GET /v1/signers/{signerId}/documents/{documentId}/download/{artifactName}?signer-access-code=...` | Only `original`; the old three-argument overload is deprecated | PDF `ByteArray` |
@@ -503,7 +524,7 @@ A signer can stop them through the invitation link or `signerDocuments.stopRemin
 | Kotlin function | Exact request | Query/body | Return (`data`) |
 |---|---|---|---|
 | `list(ListParams, accountId)` | `GET /v1/assignments` | Optional `page`, `per-page`, `sort`; sends the explicit or configured `accountId` when present (required for API keys, inferred for OAuth) | `PaginatedResult<Assignment>` |
-| `create(documentId, CreateAssignmentRequest)` | `POST /v1/documents/{documentId}/assignments` | Full assignment request below | `Assignment` |
+| `create(documentId, CreateAssignmentRequest)` | `POST /v1/documents/{documentId}/assignments` | Full assignment request below and optional `Idempotency-Key` header | `Assignment` |
 | `estimateCost(documentId, CreateAssignmentRequest)` | `POST /v1/documents/{documentId}/assignments/estimate-cost` | Method, signer settings and supplied IDs, placements, approvers and handoff policy | `CostEstimate` |
 | `previewReplacement(documentId, signerId)` | `GET /v1/documents/{documentId}/signers/{signerId}/replacement` | none | `ReplacementPreview` |
 | `replaceSigner(documentId, signerId, request)` | `POST /v1/documents/{documentId}/signers/{signerId}/replacement` | `ReplaceSignerRequest` | `Unit` |
@@ -549,6 +570,7 @@ Create body
   "method": "collect",
   "approvers": [{"id":"reviewer","verification_method":"Email"}],
   "allow_handoff": true,
+  "require_signature_image": true,
   "signers": [{
     "id": "signer_example",
     "verification_method": "Email",
@@ -651,12 +673,15 @@ not clamp out-of-bounds values.
 | `getCurrent()` | `GET /v1/users/self` | none | `AuthenticatedUser` |
 | `getStats(DocumentStatsQuery)` | `GET /v1/users/self/stats` | Optional `granularity=monthly\|daily`; daily requires `month=YYYY-MM` | `List<DocumentStatsRow>` |
 | `getNotificationPreferences()` | `GET /v1/users/self/notification-preferences` | none | `NotificationPreferences` |
-| `updateNotificationPreferences(request)` | `PUT /v1/users/self/notification-preferences` | Non-empty subset of the thirteen PascalCase preference keys | Complete `NotificationPreferences` |
+| `updateNotificationPreferences(request)` | `PUT /v1/users/self/notification-preferences` | Non-empty subset of personal email settings | Complete `NotificationPreferences` |
+| `getPushPreferences()` | `GET /v1/users/self/push-preferences` | none | `Map<String, Boolean>` |
+| `updatePushPreferences(events)` | `PUT /v1/users/self/push-preferences` | Non-empty subset of `NotificationEvent.PUSH` with boolean values | Complete push preferences |
 
-All thirteen document-notification preferences are always returned and default to `true`. They govern
-owner-facing email for the authenticated user across every account they belong to; setting a key to
-`false` disables that email in all of those accounts. Welcome, password-reset, invitation, and
-account-deletion emails are security/account messages and are not configurable here.
+Personal email settings default to enabled. They cover documents, contract events and usage
+notices for free workspaces the user owns. Setting a key to `false` disables that email across
+the user's accounts. Omitted keys keep their values. These settings do not control welcome messages,
+password resets, invitations or account deletion messages. Push preferences are independent.
+Third-party OAuth apps receive 403 on both types of personal settings.
 
 ## TagResource
 
@@ -710,7 +735,9 @@ or `failed` / `document_processing_failed` without a charge.
 | `deleteEndpointByUrl(url, accountId)` | `DELETE /v1/accounts/{accountId}/webhooks/endpoints` | Required exact `url` query | `Unit`; 404 if absent |
 | `deleteEndpoint(endpointId, accountId)` | `DELETE /v1/accounts/{accountId}/webhooks/endpoints/{endpointId}` | none | `Unit` |
 | `getEndpointSecret(endpointId, accountId)` | `GET /v1/accounts/{accountId}/webhooks/endpoints/{endpointId}/secret` (API key only) | none | `WebhookEndpointSecret`; 400 when signing is disabled |
-| `rotateEndpointSecret(endpointId, accountId)` | `POST /v1/accounts/{accountId}/webhooks/endpoints/{endpointId}/secret/rotate` (API key or OAuth `webhooks:write`) | none | `WebhookEndpointSecret`; the old secret stops working at once unless `keepPrevious=true` |
+| `rotateEndpointSecret(endpointId, accountId)` | `POST /v1/accounts/{accountId}/webhooks/endpoints/{endpointId}/secret/rotate` (API key or OAuth `webhooks:write`) | `{"keep_previous":false}` | `WebhookEndpointSecret` with immediate rotation |
+| `rotateEndpointSecret(endpointId, keepPrevious, accountId)` | `POST /v1/accounts/{accountId}/webhooks/endpoints/{endpointId}/secret/rotate` | `{"keep_previous":true}` allows 24 hours of overlap | `WebhookEndpointSecret` |
+| `testEndpoint(endpointId, accountId)` | `POST /v1/accounts/{accountId}/webhooks/endpoints/{endpointId}/test` | none | `WebhookDispatch` |
 
 An account has 1 endpoint, or up to 3 on paid plans, and every active endpoint subscribed to an event
 receives it independently. `register`, `get` and `inactivate` act on the account's oldest endpoint;
@@ -772,7 +799,7 @@ Enabling signing on update returns a new `secret` once, just as creation does.
 
 | Kotlin type | Complete fields |
 |---|---|
-| `AssinafyClientConfig` | `apiKey:String?`, `token:String?`, `accountId:String?`, `baseUrl:String`, `webhookSecret:String?`, `timeoutMs:Long`, `logger:Logger?` |
+| `AssinafyClientConfig` | `apiKey:String?`, `token:String?`, `accountId:String?`, `baseUrl:String`, `webhookSecret:String?`, `timeoutMs:Long`, `logger:Logger?`, `oauth:OAuthConfig?` |
 | `UpdateContractRequest` | `status:String?`, `counterparty_name→counterpartyName:String?`, `counterparty_taxpayer_id→counterpartyTaxpayerId:String?`, `value:BigDecimal?`, `currency:String?`, `start_date→startDate:String?`, `end_date→endDate:String?`, `auto_renew→autoRenew:Boolean?`, `renewal_term_months→renewalTermMonths:Int?`, `notice_period_days→noticePeriodDays:Int?`, `owner_id→ownerId:String?`, `metadata:Map<String, String>?`, `external_references→externalReferences:List<ContractExternalReference>?`, `parent_document_id→parentDocumentId:String?`, `relation_type→relationType:String?`, `updated_at→updatedAt:String?`, `clearFields:Set<ContractField>` |
 | `RenewContractRequest` | `term:Int?`, `end_date→endDate:String?`, `value:BigDecimal?`, `clearValue:Boolean`, `updated_at→updatedAt:String?` |
 | `TerminateContractRequest` | `reason:String?`, `updated_at→updatedAt:String?` |
@@ -793,22 +820,22 @@ Enabling signing on update returns a new `secret` once, just as creation does.
 | `HandoffRequest` | `document_ids:List<String>`, `full_name:String`, `reason:String`, `email:String?`, `whatsapp_phone_number:String?` |
 | `ReplaceSignerRequest` | `document_ids:List<String>`, `signer_id:String`, `reason:String`, `max_total_credits:BigDecimal?` |
 | `SignerReference` | `id:String?` (required for listed signers on creation and when pricing approvals or dual capacities), `verification_method:String?`, `notification_methods:List<String>?` (exactly one: Email or WhatsApp), `step:Int?`, `sign_as:String?`, `embedded:Boolean?` |
-| `CreateAssignmentRequest` | `method:String`, `signers:List<SignerReference>`, `message:String?`, mutable `reminder:String?` (`daily` or `weekly`; reapply after `copy()`), `expires_at:String?`, `copy_receiver_ids:List<String>?` (signer IDs), `entries:List<AssignmentEntry>?`, `require_scroll_to_end:Boolean?`, `max_total_credits:BigDecimal?`, `approvers:List<ApproverReference>?`, `allow_handoff:Boolean?` |
-| `CreateEnvelopeRequest` | `name:String`, `signers:List<SignerReference>`, `documents:List<EnvelopeDocumentRequest>`, `message:String?`, mutable `reminder:String?` (`daily` or `weekly`; reapply after `copy()`), `maxTotalCredits:BigDecimal?`, `idempotencyKey:String?`, `allow_handoff:Boolean?` |
+| `CreateAssignmentRequest` | `method:String`, `signers:List<SignerReference>`, `message:String?`, mutable `reminder:String?` (`daily` or `weekly`; reapply after `copy()`), `expires_at:String?`, `copy_receiver_ids:List<String>?` (signer IDs), `entries:List<AssignmentEntry>?`, `require_scroll_to_end:Boolean?`, `require_signature_image:Boolean?`, header `idempotencyKey:String?`, `max_total_credits:BigDecimal?`, `approvers:List<ApproverReference>?`, `allow_handoff:Boolean?` |
+| `CreateEnvelopeRequest` | `name:String`, `signers:List<SignerReference>`, `documents:List<EnvelopeDocumentRequest>`, `message:String?`, mutable `reminder:String?` (`daily` or `weekly`; reapply after `copy()`), `max_total_credits:BigDecimal?`, header `idempotencyKey:String?`, `allow_handoff:Boolean?`, `require_signature_image:Boolean?` |
 | `EnvelopeDocumentRequest` | `id:String`, `signer_ids:List<String>`, `method:String`, `entries:List<AssignmentEntry>?`, `expires_at:String?`, `copy_receiver_ids:List<String>?` |
 | `AssignmentEntry` | `page_id:String`, `fields:List<AssignmentFieldPlacement>`; individual pages may be empty when every collect signer owns a field elsewhere |
 | `AssignmentFieldPlacement` | `signer_id:String`, `field_id:String`, `display_settings:DisplaySettings?`, `sign_as:String?` |
 | `DisplaySettings` | `left:Float`, `top:Float`, `width:Float`, `height:Float`, `fontSize:Float`, `fontFamily:String?`, `backgroundColor:String?` |
 | `TemplateSigner` | `role_id:String`, `id:String?` or `email:String?` for creation, `name:String?`, `whatsapp_phone_number:String?`, `verification_method:String?`, `notification_methods:List<String>?` (exactly one when supplied), `step:Int?`, `sign_as:String?`, `embedded:Boolean?` |
-| `CreateDocumentFromTemplateRequest` | `signers:List<TemplateSigner>`, `name:String?`, `message:String?`, `expires_at:String?`, `editor_fields:List<TemplateEditorField>?`, `tags:List<String>?` (tag names; missing names are created and merged with template defaults) |
+| `CreateDocumentFromTemplateRequest` | `signers:List<TemplateSigner>`, `name:String?`, `message:String?`, `expires_at:String?`, `editor_fields:List<TemplateEditorField>?`, `tags:List<String>?` (tag names merged with template defaults), `require_signature_image:Boolean?`, `max_total_credits:BigDecimal?`, header `idempotencyKey:String?` |
 | `TemplateEditorField` | `field_id:String`, `value:String` |
-| `CreateFieldRequest` | `name:String`, `type:String`, `regex:String?`, `is_required:Boolean?`, `choices:List<String>?, display:String?` |
-| `UpdateFieldRequest` | local `name:String?`, `regex:String?`, `clearRegex:Boolean`, `isActive:Boolean?`; serialized as `name`, `regex`, `is_active`, `choices:List<String>?, display:String?` |
+| `CreateFieldRequest` | `name:String`, `type:String`, `regex:String?`, `is_required:Boolean?`, `choices:List<String>?`, `display:String?` |
+| `UpdateFieldRequest` | local `name:String?`, `regex:String?`, `clearRegex:Boolean`, `isActive:Boolean?`; serialized as `name`, `regex`, `is_active`, `choices:List<String>?`, `display:String?` |
 | `FieldValidationEntry` | `field_id:String`, `value:Any?` |
 | `SignAssignmentItemRequest` | `itemId:String`, `fieldId:String`, `pageId:String`, `value:String` |
 | `VerifySignerEmailRequest` | `verification-code:String` |
 | `DocumentStatsQuery` | query `granularity:DocumentStatsGranularity?` (`monthly` or `daily`), `month:String?` (`YYYY-MM`, required for daily) |
-| `UpdateNotificationPreferencesRequest` | Nullable booleans: `DocumentCompleted`, `SignerDeclined`, `DocumentCancelled`, `DocumentAboutToExpire`, `DocumentExpired`, `DocumentExpirationReset`, `DocumentProcessingFailed`, `TemplateProcessingFailed`, `SignerWhatsappFailed`; optional `Boolean?`: `ContractRenewalNotice`, `ContractExpiring`, `ContractExpired`, `ContractRenewed`, `PlanLimitNear:Boolean?, PlanLimitReached:Boolean?` |
+| `UpdateNotificationPreferencesRequest` | Nullable booleans: `DocumentCompleted`, `SignerDeclined`, `DocumentCancelled`, `DocumentAboutToExpire`, `DocumentExpired`, `DocumentExpirationReset`, `DocumentProcessingFailed`, `TemplateProcessingFailed`, `SignerWhatsappFailed`, `SignerEmailFailed`, `ContractRenewalNotice`, `ContractExpiring`, `ContractExpired`, `ContractRenewed`, `PlanLimitNear`, `PlanLimitReached` |
 | `RegisterWebhookRequest` | `url:String`, `email:String`, `events:List<String>?`, `is_active:Boolean` |
 | `CreateWebhookEndpointRequest` | `url:String`, `email:String`, `events:List<String>` (nonempty), `name:String?`, `is_active:Boolean?`, `signing_enabled:Boolean?` |
 | `UpdateWebhookEndpointRequest` | `url:String?`, `email:String?`, `events:List<String>?`, `name:String?`, `is_active:Boolean?`, `signing_enabled:Boolean?`; only non-null members are sent |
@@ -816,7 +843,7 @@ Enabling signing on update returns a new `secret` once, just as creation does.
 | `ConfirmTotpRequest` | `id:String`, `code:String`, `password:String?`, `reauth_code:String?`; `toString()` redacts secrets |
 | `MfaReauthRequest` | `password:String?`, `code:String?`; `toString()` redacts both |
 | `WebhookDispatchParams` | query `endpoint_id:String?`, `event:String?`, `delivered:Boolean?`, `from:Long?`, `to:Long?`, `page:Int?`, `per-page:Int?` |
-| `UploadAndRequestSignaturesRequest` | Local workflow: `fileData:ByteArray`, `fileName:String`, `signers:List<SignerEntry>`, `message:String?`, `metadata:Map?`, `waitForReady:Boolean`, `expiresAt:String?`, `copyReceivers:List<String>?` (signer IDs), `accountId:String?` |
+| `UploadAndRequestSignaturesRequest` | Local workflow: `fileData:ByteArray`, `fileName:String`, `signers:List<SignerEntry>`, `message:String?`, `metadata:Map?`, `waitForReady:Boolean`, `expiresAt:String?`, `copyReceivers:List<String>?` (signer IDs), `accountId:String?`, `requireSignatureImage:Boolean?` |
 | `UploadAndRequestSignaturesRequest.SignerEntry` | `name:String`, `email:String`, `whatsappPhoneNumber:String?`, `governmentId:String?`, deprecated compatibility `cpf:String?`, `metadata:Map?` |
 
 ## Response types
@@ -884,7 +911,7 @@ because their JSON shapes vary by assignment and field type.
 | `ContractRecord` | Sealed interface: `documentId:String`, `status:String`, `updatedAt:String?`; implemented by DocumentContract or DocumentContractAmendment |
 | `CostEstimate` | `documents:Int?`, `credits:Double?`, `needs_extra_document→needsExtraDocument:Boolean?`, `extra_document_cost→extraDocumentCost:Double?`, `total_credits→totalCredits:Double?`, `breakdown:List<CostEstimateBreakdownItem>`, `document_balance→documentBalance:Double?`, `credit_balance→creditBalance:Double?`, `has_sufficient_resources→hasSufficientResources:Boolean?`, `blocking_reason→blockingReason:String?`, `message:String?`; resend-cost fields `total→legacyTotal:Double?`, `has_sufficient_credits→legacyHasSufficientCredits:Boolean?` |
 | `CostEstimateBreakdownItem` | `code:String`, `name:String`, `cost:Double`, `quantity:Int?`, `unit_cost→unitCost:Double?` |
-| `FieldDefinition` | `resource:String?`, `id:String`, `name:String`, `type:String`, `regex:String?`, `is_pre_defined→isPreDefined:Boolean?`, `is_active→isActive:Boolean`, `is_required→isRequired:Boolean?`, `is_standard→isStandard:Boolean?`, `is_read_only→isReadOnly:Boolean?`, `is_visible→isVisible:Boolean?`, `choices:List<String>?, display:String?` |
+| `FieldDefinition` | `resource:String?`, `id:String`, `name:String`, `type:String`, `regex:String?`, `is_pre_defined→isPreDefined:Boolean?`, `is_active→isActive:Boolean`, `is_required→isRequired:Boolean?`, `is_standard→isStandard:Boolean?`, `is_read_only→isReadOnly:Boolean?`, `is_visible→isVisible:Boolean?`, `choices:List<String>?`, `display:String?` |
 | `FieldType` | `type:String`, `name:String` |
 | `FieldValidationResult` | `field_id→fieldId:String?`, `type:String?`, `success:Boolean`, `error_message→errorMessage:String` |
 | `Tag` | `resource:String?`, `id:String`, `name:String`, `color:String?`, `created_at→createdAt:String?`, `updated_at→updatedAt:String?`, `in_use:Boolean?, documents_count:Int?, templates_count:Int?, default_for_templates_count:Int?` |
@@ -898,7 +925,7 @@ because their JSON shapes vary by assignment and field type.
 | Kotlin type | Complete wire fields and Kotlin types |
 |---|---|
 | `DocumentStatsRow` | `period:String`, then `Long`: `documents_uploaded`, `documents_sent`, `signature_requests`, `signature_requests_notification_email`, `signature_requests_notification_whatsapp`, `signature_requests_notification_bypass`, `signature_requests_verification_email`, `signature_requests_verification_whatsapp`, `signature_requests_verification_bypass`, `signature_requests_verification_digital_certificate`, `signature_requests_viewed`, `signature_requests_completed`, `documents_certified` |
-| `NotificationPreferences` | Required `Boolean` fields: `DocumentCompleted`, `SignerDeclined`, `DocumentCancelled`, `DocumentAboutToExpire`, `DocumentExpired`, `DocumentExpirationReset`, `DocumentProcessingFailed`, `TemplateProcessingFailed`, `SignerWhatsappFailed`; optional `Boolean?`: `ContractRenewalNotice`, `ContractExpiring`, `ContractExpired`, `ContractRenewed`, `PlanLimitNear:Boolean?, PlanLimitReached:Boolean?` |
+| `NotificationPreferences` | Required `Boolean` fields: `DocumentCompleted`, `SignerDeclined`, `DocumentCancelled`, `DocumentAboutToExpire`, `DocumentExpired`, `DocumentExpirationReset`, `DocumentProcessingFailed`, `TemplateProcessingFailed`, `SignerWhatsappFailed`; optional `Boolean?`: `SignerEmailFailed`, `ContractRenewalNotice`, `ContractExpiring`, `ContractExpired`, `ContractRenewed`, `PlanLimitNear`, `PlanLimitReached` |
 | `WebhookSubscription` | `url:String?`, `email:String?`, `events:List<String>`, `is_active→isActive:Boolean`, `updated_at→updatedAt:String?` |
 | `WebhookEventTypeInfo` | `id:String`, `description:String?` |
 | `WebhookEndpoint` | `id:String`, `name:String?`, `url:String`, `email:String?`, `events:List<String>`, `is_active→isActive:Boolean`, `signing_enabled→signingEnabled:Boolean`, `created_at→createdAt:String?`, `updated_at→updatedAt:String?`, `secret:String?` (one-time creation secret; redacted in `toString()`) |
@@ -954,8 +981,14 @@ factor or recovery code through `authentication.verifyMfa` within five minutes.
   account. An API key or third-party OAuth login remains unaffected. Personal email preferences
   `planLimitNear` and `planLimitReached` control monthly free-plan alerts.
 - For compatibility with existing 2.x constructors, set `requireMfa`, `planLimitNear`,
-  `planLimitReached`, `choices`, `display`, `requireScrollToEnd` and `reminder` on the final
+  `planLimitReached`, `signerEmailFailed`, `choices`, `display`, `requireSignatureImage`,
+  assignment `idempotencyKey`, `requireScrollToEnd` and `reminder` on the final
   request instance. Kotlin data-class `copy()` omits these properties.
+- Set `requireSignatureImage` on an assignment, template, envelope or upload workflow. The
+  server accepts an existing signature image. Added documents inherit the envelope setting.
+  Null omits the option and false sends a JSON boolean. Assignment pricing omits this option.
+  Template and envelope pricing accept it without changing the cost. Scheduled sends retain
+  it. Both kinds of scheduled send require a null idempotency key.
 - To require scrolling, set `requireScrollToEnd` on immediate or scheduled assignments. Read
   `getAssignment(code, null, expandEnvelope = true, expandScrollToEnd = true, documentId = id)`
   for an envelope member. Omit the ID for the original document. A list item’s `isReadable`
@@ -990,6 +1023,7 @@ factor or recovery code through `authentication.verifyMfa` within five minutes.
 - `IdentityVerificationStatus`: `Pending`, `InReview`, `Approved`, `Declined`, `Expired`, `Abandoned`.
 - `IdentityReviewDecision`: `Approved`, `Rejected`.
 - `IdentityReviewImage`: `document_front`, `document_back`, `document_pdf`, `face`, plus `ALL`.
+- `DocumentStatus.UPLOADING`, `UPLOADED` and `METADATA_PROCESSING` precede metadata readiness.
 - `DocumentStatus.PENDING_IDENTITY_REVIEW`: `pending_identity_review`.
 - `DocumentStatus.METADATA_READY`: `metadata_ready`, ready for a new assignment.
 - `DocumentStatus.CERTIFICATED`: `certificated`.
@@ -1009,6 +1043,7 @@ factor or recovery code through `authentication.verifyMfa` within five minutes.
 - `RegisterWebhookRequest.DEFAULT_EVENTS`: `document_ready`, `document_prepared`,
   `signer_signed_document`, `signer_rejected_document`, `document_processing_failed`.
 - `WebhookEvent`: `document_uploaded`, `document_metadata_ready`, `document_prepared`,
+  `document_approved`, `approval_rejected`, `signer_handoff`, `signer_replaced`,
   `assignment_created`, `signature_requested`, `signature_reminder_sent`,
   `signature_request_delivery_failed`, `signature_request_delivered`, `signature_request_opened`,
   `document_ready`, `document_expiring`, `document_expired`, `signer_created`,
@@ -1017,8 +1052,34 @@ factor or recovery code through `authentication.verifyMfa` within five minutes.
   `user_rejected_document`, `document_processing_failed`, `template_created`,
   `template_processed`, `template_processing_failed`, `signer_identity_verified`,
   `signer_identity_verification_failed`, `signer_identity_review_required`,
-  `signer_identity_review_approved`, and `signer_identity_review_rejected`. Use `webhooks.listEventTypes()` to accept
+  `signer_identity_review_approved`, `signer_identity_review_rejected`, `document_contract_updated`,
+  `document_contract_renewal_notice`, `document_contract_expiring`, `document_contract_expired`,
+  `document_contract_renewed`, `document_contract_terminated`, `document_contract_amended`
+  and `document_contract_amendment_updated`. Use `webhooks.listEventTypes()` to accept
   future server events without an SDK update.
+
+A reviewer’s `document_approved` payload contains the reviewer’s name. Only the last approval
+starts signing. An `approval_rejected` event ends the document and adds an HTML-escaped reason.
+
+```json
+{"signer_full_name":"Example Reviewer"}
+```
+
+```json
+{"signer_full_name":"Example Reviewer","reason":"Please revise the amount"}
+```
+
+Both `signer_handoff` and `signer_replaced` carry the following payload for each affected
+document. The subject is the original signer for a handoff and the sender for a replacement.
+Plain signing and two-capacity signing produce a null `sign_as`.
+
+```json
+{"signer_full_name":"Original Signer","replacement_name":"New Signer","sender_name":"Example Sender","sign_as":null,"reason":"New representative"}
+```
+
+Set `UpdateNotificationPreferencesRequest.signerEmailFailed` for personal delivery-failure email.
+Owners control the workspace event with `NotificationEvent.SIGNER_EMAIL_FAILED` in
+`updateNotificationPolicy`. Push preferences exclude this key.
 
 For email invitations and reminders, subscribe explicitly to `WebhookEvent.SIGNATURE_REQUEST_DELIVERED`
 (mailbox delivery) and `WebhookEvent.SIGNATURE_REQUEST_OPENED` (image load or link click).
@@ -1158,6 +1219,11 @@ Response 200 `data`
 
 Creates an assignment (`POST /documents/{documentId}/assignments`). The response includes the
 per-signer `signing_urls` and a `summary`.
+Set `request.idempotencyKey` to send an optional `Idempotency-Key` header. Reuse it only for
+the same document after an uncertain response. The server returns the existing assignment
+without charging or inviting twice. OAuth needs documents:read to retrieve it by key.
+Set `requireSignatureImage` to require a stored signature for virtual signing. Certificate
+signers are exempt. Collect requires signature and initials images regardless of this flag.
 
 Wire operation: `POST /v1/documents/{documentId}/assignments`
 
@@ -1202,6 +1268,7 @@ Request body (`application/json`; optional fields may be omitted):
   ],
   "message": "example",
   "require_scroll_to_end": true,
+  "require_signature_image": true,
   "reminder": "weekly",
   "expires_at": "2027-01-02T12:00:00Z",
   "copy_receiver_ids": [
@@ -3695,6 +3762,7 @@ Request body (`application/json`; optional fields may be omitted):
   ],
   "name": "sample-contract-one-page.pdf",
   "message": "Message to the signers",
+  "require_signature_image": true,
   "expires_at": "2027-01-30T23:59:00Z",
   "tags": [
     "example"
@@ -3739,7 +3807,7 @@ Response `data` inside `{status,message,data}`:
 @param signers Non-empty role-mapped signers; this list replaces [options]' signer list.
 Optional maxTotalCredits caps spending. idempotencyKey sends Idempotency-Key for an explicit retry of the same creation.
 
-@param options Optional generated name, message, expiration, editor fields, tags, credit ceiling and idempotency key.
+@param options Optional name, message, expiration, editor fields, tags, signature image requirement, credit ceiling and idempotency key.
 @param accountId Account override; otherwise the client's default account is used.
 @return Uploaded document; assignment is null until asynchronous generation completes.
 @throws ValidationException for blank identifiers, missing signer identity or invalid channels.
@@ -3752,7 +3820,7 @@ required by this call, so documents:write is sufficient without templates:read.
 Send the team and role assignments to `POST /v1/accounts/{accountId}/templates/{templateId}/documents`. An optional `Idempotency-Key` goes in the request headers.
 
 ```json
-{"team_id":"team-1","signers":[{"role_id":"role-1","id":"signer-1","verification_method":"Email",
+{"team_id":"team-1","require_signature_image":true,"signers":[{"role_id":"role-1","id":"signer-1","verification_method":"Email",
 "notification_methods":["Email"],"step":1,"sign_as":"Witness","embedded":false}],"name":"Agreement","message":"Please sign",
 "editor_fields":[{"field_id":"field-1","value":"Example"}],"tags":["Legal"],
 "expires_at":"2027-01-01T00:00:00Z","max_total_credits":1}
@@ -3809,6 +3877,26 @@ Response 200 `data` payload (inside `{status,message,data}`); optional members d
 @return Typed credit, balance, resource-sufficiency, and pricing-breakdown response.
 @throws ValidationException for a blank account/template/role ID, an empty list or invalid channels.
 The API determines which roles sign and whether their placed fields require a collect assignment.
+
+### `documents.estimateCostFromTemplate(templateId, options, accountId)`
+
+Prices template roles with the optional signature image requirement. The requirement does
+not change the price. Only roles, capacities, verification and notification settings and
+`CreateDocumentFromTemplateRequest.requireSignatureImage` are sent.
+
+Wire operation: `POST /v1/accounts/{accountId}/templates/{templateId}/documents/estimate-cost`.
+
+Request body
+```json
+{"require_signature_image":true,"signers":[{"role_id":"role-1","sign_as":"Witness",
+"verification_method":"Email","notification_methods":["Email"]}]}
+```
+Response 200 `data`
+```json
+{"documents":1,"credits":0,"needs_extra_document":false,"extra_document_cost":0,
+"total_credits":0,"breakdown":[],"document_balance":5,"credit_balance":10,
+"has_sufficient_resources":true,"blocking_reason":null,"message":null}
+```
 
 ### `documents.verify`
 
@@ -4580,6 +4668,7 @@ Response `data` inside `{status,message,data}`:
 ### `envelopes.create`
 
 Create envelope. Upload every document and wait for metadata first. A successful creation does not guarantee invitation delivery. The optional Idempotency-Key header prevents duplicate creation on explicit retries.
+The envelope’s require_signature_image setting also applies to documents added later.
 
 Wire operation: `POST /v1/accounts/{accountId}/envelopes`.
 
@@ -4592,6 +4681,7 @@ Request body (`application/json`; optional fields may be omitted):
   "message": "Segue o contrato e seus anexos.",
   "reminder": "weekly",
   "allow_handoff": true,
+  "require_signature_image": true,
   "max_total_credits": 1.5,
   "signers": [
     {
@@ -4698,6 +4788,7 @@ Request body (`application/json`; optional fields may be omitted):
   "message": "Segue o contrato e seus anexos.",
   "reminder": "weekly",
   "allow_handoff": true,
+  "require_signature_image": true,
   "max_total_credits": 1.5,
   "signers": [
     {
@@ -6124,6 +6215,9 @@ Submits signer field values and signs one assignment.
 Wire request:
 `POST /documents/{documentId}/assignments/{assignmentId}?signer-access-code={code}` with a
 JSON-array body. Virtual assignments must first call [confirmData], then send an empty array.
+A virtual assignment sent with require_signature_image needs a stored signature. Collect
+needs both signature and initials images. Check hasSignature and hasInitial on the signer,
+then call [uploadSignature] for any missing image the signer supplies.
 Certificate signers use the hosted signing page. For other methods the API returns the
 assignment with the current signer’s items, no invitation links and limited contact data.
 Send scrolled_to_end=true only after the signer actually reaches the end.
@@ -6197,7 +6291,8 @@ Response 200 `data` payload (inside `{status,message,data}`); optional members d
 
 ### `signerDocuments.signMultiple`
 
-Signs several virtual-method documents for the same signer.
+Signs several virtual-method documents for the same signer. A document that requires
+a signature image can return SignatureMissing until the signer supplies one.
 
 Wire request: `PUT /signers/documents/sign-multiple?signer-access-code={code}` with the
 complete body `{"document_ids":["doc_1","doc_2"]}`. The documented success payload is an
@@ -6340,10 +6435,7 @@ This method returns [Unit].
 
 Wire operation: `POST /v1/signature`.
 
-Request body (`image/png`; optional members may be omitted):
-```json
-"<binary bytes>"
-```
+Send the raw PNG file as the request body.
 
 Response 200 body
 ```json
@@ -6360,8 +6452,8 @@ Response 200 body
 Downloads the signer's stored signature or initials.
 
 Wire request: `GET /signature/{type}?signer-access-code={code}` with no body. The path type
-and access code are URL-encoded. The response is returned unchanged as PNG [ByteArray]
-content; a missing stored image surfaces as the API's `404` exception.
+and access code are URL-encoded. The SDK returns the image bytes unchanged. A missing
+stored image raises an API exception with status `404`.
 
 Wire operation: `GET /v1/signature/{signatureType}`.
 
@@ -6679,7 +6771,9 @@ Response `data` inside `{status,message,data}`:
 
 Creates a signer (`POST /accounts/{accountId}/signers`). Idempotent by email: if a signer with
 the same email already exists in the workspace it is returned instead of creating a duplicate,
-and the API's duplicate-email error (HTTP 400) is recovered by re-fetching the existing signer.
+and a duplicate-email race can be resolved with another lookup. If an OAuth challenge
+specifically denies documents:read, creation still uses documents:write without lookup recovery.
+An InvalidEmail refusal is returned directly to the caller.
 
 Request body: `{"full_name":"John Dove","email":"john@example.com","whatsapp_phone_number":"+5548999990000"}`;
 null fields are omitted. Response `data`:
@@ -7047,10 +7141,7 @@ The method returns `Unit`. See `signerDocuments.uploadSignature` for the maintai
 
 Wire operation: `POST /v1/signature`.
 
-Request body (`image/png`; optional members may be omitted):
-```json
-"<binary bytes>"
-```
+Send the raw PNG or JPEG file as the request body.
 
 Response 200 body
 ```json
@@ -7314,9 +7405,9 @@ Response 200 `data` payload (inside `{status,message,data}`); optional members d
 
 ### `users.getNotificationPreferences`
 
-Retrieves settings with `GET /users/self/notification-preferences`.
+Retrieves settings with `GET /users/self/notification-preferences`. Third-party OAuth apps receive 403.
 
-Request body/query: none. Response `data` always contains all nine booleans:
+Request body/query: none. Response `data` always contains all personal email settings.
 
 Wire operation: `GET /v1/users/self/notification-preferences`.
 
@@ -7334,6 +7425,7 @@ Response 200 `data` payload (inside `{status,message,data}`); optional members d
   "DocumentProcessingFailed": true,
   "TemplateProcessingFailed": true,
   "SignerWhatsappFailed": true,
+  "SignerEmailFailed": true,
   "ContractRenewalNotice": true,
   "ContractExpiring": true,
   "ContractExpired": true,
@@ -7347,10 +7439,10 @@ Response 200 `data` payload (inside `{status,message,data}`); optional members d
 
 ### `users.updateNotificationPreferences`
 
-Merges settings with `PUT /users/self/notification-preferences`.
+Merges settings with `PUT /users/self/notification-preferences`. Third-party OAuth apps receive 403.
 
 Request body is a non-empty subset such as `{"DocumentCompleted":false,"SignerDeclined":true}`.
-Omitted keys retain their current value. Response `data` is the complete nine-boolean map documented by
+Omitted keys retain their current value. Response `data` is the full preference map documented by
 [getNotificationPreferences].
 
 Wire operation: `PUT /v1/users/self/notification-preferences`.
@@ -7367,6 +7459,7 @@ Request body (`application/json`; optional members may be omitted):
   "DocumentProcessingFailed": true,
   "TemplateProcessingFailed": true,
   "SignerWhatsappFailed": true,
+  "SignerEmailFailed": true,
   "ContractRenewalNotice": true,
   "ContractExpiring": true,
   "ContractExpired": true,
@@ -7388,6 +7481,7 @@ Response 200 `data` payload (inside `{status,message,data}`); optional members d
   "DocumentProcessingFailed": true,
   "TemplateProcessingFailed": true,
   "SignerWhatsappFailed": true,
+  "SignerEmailFailed": true,
   "ContractRenewalNotice": true,
   "ContractExpiring": true,
   "ContractExpired": true,
@@ -7949,8 +8043,7 @@ Request body (`application/json`; optional fields may be omitted):
 Response `data` inside `{status,message,data}`:
 ```json
 {
-  "secret": "whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw",
-  "previous_secret_expires_at": "2026-10-30T15:00:00Z"
+  "secret": "whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw"
 }
 ```
 @param endpointId Endpoint identifier.
@@ -7966,7 +8059,7 @@ Wire operation: `POST /v1/accounts/{accountId}/webhooks/endpoints/{endpointId}/s
 Request body (`application/json`; optional fields may be omitted):
 ```json
 {
-  "keep_previous": false
+  "keep_previous": true
 }
 ```
 
@@ -8407,6 +8500,7 @@ Response `data` inside `{status,message,data}`:
     "DocumentProcessingFailed": true,
     "TemplateProcessingFailed": true,
     "SignerWhatsappFailed": true,
+    "SignerEmailFailed": true,
     "ContractRenewalNotice": true,
     "ContractExpiring": true,
     "ContractExpired": true,
@@ -8437,6 +8531,7 @@ Request body (`application/json`; optional fields may be omitted):
     "DocumentProcessingFailed": true,
     "TemplateProcessingFailed": true,
     "SignerWhatsappFailed": true,
+    "SignerEmailFailed": true,
     "ContractRenewalNotice": true,
     "ContractExpiring": true,
     "ContractExpired": true,
@@ -8464,6 +8559,7 @@ Response `data` inside `{status,message,data}`:
     "DocumentProcessingFailed": true,
     "TemplateProcessingFailed": true,
     "SignerWhatsappFailed": true,
+    "SignerEmailFailed": true,
     "ContractRenewalNotice": true,
     "ContractExpiring": true,
     "ContractExpired": true,
@@ -8718,7 +8814,7 @@ Response 200 `data` payload:
 
 ### `assignments.schedule`
 
-Schedules an assignment under an active paid plan or contract without sending or charging now. sendAt is Unix seconds, one hour to 90 days ahead. The server checks expiration is at least two hours later. Requires documents:write. Only one pending send may include a document; the job checks every five minutes. Creation is not retried. A later failure records its reason and notifies the scheduling member (or active owners if the member left).
+Schedules an assignment under an active paid plan or contract without sending or charging now. sendAt is Unix seconds, one hour to 90 days ahead. The server checks expiration is at least two hours later. Requires documents:write. Leave idempotencyKey null. Only one pending send may include a document; the job checks every five minutes. Creation is not retried. A later failure records its reason and notifies the scheduling member (or active owners if the member left).
 
 Wire operation: `POST /v1/documents/{documentId}/scheduled-sends`.
 
@@ -8763,6 +8859,7 @@ Request body (`application/json`; optional fields may be omitted):
   ],
   "message": "example",
   "require_scroll_to_end": true,
+  "require_signature_image": true,
   "reminder": "weekly",
   "expires_at": "2027-01-02T12:00:00Z",
   "copy_receiver_ids": [
@@ -8806,6 +8903,7 @@ Request body (`application/json`; optional fields may be omitted):
   "message": "example",
   "reminder": "weekly",
   "allow_handoff": true,
+  "require_signature_image": true,
   "max_total_credits": 0,
   "signers": [
     {

@@ -25,6 +25,9 @@ data class UploadAndRequestSignaturesRequest(
     val copyReceivers: List<String>? = null,
     val accountId: String? = null,
 ) {
+    /** Require each signer to have a signature image before signing. Reapply after data-class copy. */
+    var requireSignatureImage: Boolean? = null
+
     /**
      * Signer input used by the high-level upload workflow.
      *
@@ -56,7 +59,8 @@ data class UploadAndRequestSignaturesRequest(
             waitForReady == other.waitForReady &&
             expiresAt == other.expiresAt &&
             copyReceivers == other.copyReceivers &&
-            accountId == other.accountId
+            accountId == other.accountId &&
+            requireSignatureImage == other.requireSignatureImage
     }
 
     /** Computes a content-based hash that is consistent with [equals]. */
@@ -70,6 +74,7 @@ data class UploadAndRequestSignaturesRequest(
         result = 31 * result + (expiresAt?.hashCode() ?: 0)
         result = 31 * result + (copyReceivers?.hashCode() ?: 0)
         result = 31 * result + (accountId?.hashCode() ?: 0)
+        result = 31 * result + (requireSignatureImage?.hashCode() ?: 0)
         return result
     }
 }

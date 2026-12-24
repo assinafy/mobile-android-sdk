@@ -1,5 +1,6 @@
 package com.assinafy.sdk.resources
 
+import com.assinafy.sdk.ApiErrorCode
 import com.assinafy.sdk.AssignmentMethod
 import com.assinafy.sdk.AssinafyClient
 import com.assinafy.sdk.AssinafyClientConfig
@@ -14,6 +15,7 @@ import com.assinafy.sdk.request.ApproverReference
 import com.assinafy.sdk.request.AssignmentEntry
 import com.assinafy.sdk.request.AssignmentFieldPlacement
 import com.assinafy.sdk.request.CreateAssignmentRequest
+import com.assinafy.sdk.request.CreateDocumentFromTemplateRequest
 import com.assinafy.sdk.request.CreateEnvelopeRequest
 import com.assinafy.sdk.request.EnvelopeDocumentRequest
 import com.assinafy.sdk.request.HandoffRequest
@@ -46,6 +48,23 @@ class SigningWorkflowTest {
         assertThat(call.path).isEqualTo(path)
         assertThat(call.queryParams).isEmpty()
         assertThat(call.body?.let(JsonParser::parseString)).isEqualTo(body?.let(JsonParser::parseString))
+    }
+
+    @Test
+    fun `missing signature stops signing until the signer explicitly uploads and signs again`() = runTest {
+        val path = "/documents/doc/assignments/assignment?signer-access-code=code"
+        public.enqueue(HttpRawResponse(400, """{"status":400,"code":"SignatureMissing","message":"Missing image"}""", emptyMap()))
+        val error = runCatching { sdk.signerDocuments.sign("doc", "assignment", "code", emptyList()) }.exceptionOrNull()
+        assertThat((error as ApiException).code).isEqualTo(ApiErrorCode.SIGNATURE_MISSING)
+        assertCall(public, "POST", path, "[]")
+        assertThat(public.calls).hasSize(1)
+        public.enqueue(ok("[]"))
+        sdk.signerDocuments.uploadSignature("code", byteArrayOf(1))
+        assertThat(public.lastCall()).isEqualTo(MockApiHttpClient.Call("POST_SIGNATURE", "/signature?signer-access-code=code&type=signature", "image/png"))
+        public.enqueue(ok("""{"id":"assignment","method":"virtual"}"""))
+        assertThat(sdk.signerDocuments.sign("doc", "assignment", "code", emptyList())["id"]).isEqualTo("assignment")
+        assertCall(public, "POST", path, "[]")
+        assertThat(account.calls).isEmpty()
     }
 
     @Test
@@ -141,6 +160,40 @@ class SigningWorkflowTest {
     }
 
     @Test
+    fun `only immediate assignment creation uses a key and pricing omits the image requirement`() = runTest {
+        val request = CreateAssignmentRequest(signers = listOf(first)).apply {
+            idempotencyKey = "assignment-1"
+            requireSignatureImage = true
+        }
+        val body = """{"method":"virtual","signers":[{"id":"contact","sign_as":"Sign"}]}"""
+        sdk.assignments.estimateCost("doc", request)
+        assertCall(account, "POST", "/documents/doc/assignments/estimate-cost", body)
+        assertThat(account.lastCall().idempotencyKey).isNull()
+        sdk.assignments.create("doc", request)
+        assertCall(account, "POST", "/documents/doc/assignments", body.dropLast(1) + ""","require_signature_image":true}""")
+        assertThat(account.lastCall().idempotencyKey).isEqualTo("assignment-1")
+        request.idempotencyKey = "new\nheader"
+        assertThatThrownBy { runBlocking { sdk.assignments.create("doc", request) } }.isInstanceOf(ValidationException::class.java)
+        assertThat(account.calls).hasSize(2)
+    }
+
+    @Test
+    fun `template signature image settings survive role normalization and stay separate from identity during pricing`() = runTest {
+        val roles = listOf(TemplateSigner(" role ", id = " contact "))
+        val options = CreateDocumentFromTemplateRequest(roles, idempotencyKey = "once").apply { requireSignatureImage = false }
+        val path = "/accounts/account/templates/template/documents"
+        sdk.documents.estimateCostFromTemplate("template", options)
+        assertCall(account, "POST", "$path/estimate-cost", """{"signers":[{"role_id":"role"}],"require_signature_image":false}""")
+        assertThat(account.lastCall().idempotencyKey).isNull()
+        sdk.documents.createFromTemplate("template", roles, options)
+        assertCall(account, "POST", path, """{"signers":[{"role_id":"role","id":"contact"}],"require_signature_image":false}""")
+        assertThat(account.lastCall().idempotencyKey).isEqualTo("once")
+        options.requireSignatureImage = true
+        sdk.documents.createFromTemplate("template", options, " team ")
+        assertCall(account, "POST", path, """{"signers":[{"role_id":"role","id":"contact"}],"require_signature_image":true,"team_id":"team"}""")
+    }
+
+    @Test
     fun `matching inferred channels count as a single signer in a step`() = runTest {
         val explicit = second.copy(verificationMethod = VerificationMethod.EMAIL, embedded = false)
         sdk.assignments.create("doc", CreateAssignmentRequest(signers = listOf(first, explicit)))
@@ -188,8 +241,9 @@ class SigningWorkflowTest {
     fun `capacities reach envelope and template requests including pricing`() = runTest {
         val envelope = CreateEnvelopeRequest("Example", listOf(second), listOf(EnvelopeDocumentRequest("doc", listOf("contact")))).apply {
             allowHandoff = false
+            requireSignatureImage = true
         }
-        val body = """{"name":"Example","signers":[{"id":"contact","sign_as":"Witness"}],"documents":[{"id":"doc","signer_ids":["contact"],"method":"virtual"}],"allow_handoff":false}"""
+        val body = """{"name":"Example","signers":[{"id":"contact","sign_as":"Witness"}],"documents":[{"id":"doc","signer_ids":["contact"],"method":"virtual"}],"allow_handoff":false,"require_signature_image":true}"""
         sdk.envelopes.estimateCost(envelope)
         assertCall(account, "POST", "/accounts/account/envelopes/estimate-cost", body)
         sdk.envelopes.create(envelope)

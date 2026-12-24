@@ -1,5 +1,6 @@
 package com.assinafy.sdk.models
 
+import com.assinafy.sdk.NotificationEvent
 import com.google.gson.annotations.SerializedName
 
 /** Granularity accepted by `GET /users/self/stats`. */
@@ -94,6 +95,10 @@ data class NotificationPreferences(
     @SerializedName("ContractExpired") val contractExpired: Boolean? = null,
     @SerializedName("ContractRenewed") val contractRenewed: Boolean? = null,
 ) {
+    /** Whether the user receives email about undeliverable signer invitations. Null if omitted. */
+    @SerializedName(NotificationEvent.SIGNER_EMAIL_FAILED)
+    val signerEmailFailed: Boolean? = null
+
     /** Monthly free document allowance nearly used up. */
     @SerializedName("PlanLimitNear")
     val planLimitNear: Boolean? = null

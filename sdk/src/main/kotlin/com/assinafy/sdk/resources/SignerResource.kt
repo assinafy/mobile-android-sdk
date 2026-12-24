@@ -1,5 +1,6 @@
 package com.assinafy.sdk.resources
 
+import com.assinafy.sdk.ApiErrorCode
 import com.assinafy.sdk.Logger
 import com.assinafy.sdk.NoOpLogger
 import com.assinafy.sdk.exceptions.ApiException
@@ -8,6 +9,7 @@ import com.assinafy.sdk.http.ApiHttpClient
 import com.assinafy.sdk.models.DocumentDetails
 import com.assinafy.sdk.models.PaginatedResult
 import com.assinafy.sdk.models.Signer
+import com.assinafy.sdk.oauth.OAuthScope
 import com.assinafy.sdk.request.CreateSignerRequest
 import com.assinafy.sdk.request.ListParams
 import com.assinafy.sdk.request.UpdateSignerRequest
@@ -17,7 +19,7 @@ private val DUPLICATE_STATUS_CODES = setOf(400, 409)
 
 /**
  * Signer management. Account-scoped CRUD ([create], [get], [list], [update], [delete], [findByEmail])
- * is authenticated by the API key; the signer-facing flows ([getSelf], [acceptTerms], [verifyEmail],
+ * uses workspace credentials or scoped OAuth tokens. The signer-facing flows ([getSelf], [acceptTerms], [verifyEmail],
  * [uploadSignature], [downloadSignature]) are authenticated by a per-signer access code.
  * API failures surface as [ApiException]; transport failures surface as
  * [com.assinafy.sdk.exceptions.NetworkException].
@@ -32,7 +34,9 @@ class SignerResource internal constructor(
     /**
      * Creates a signer (`POST /accounts/{accountId}/signers`). Idempotent by email: if a signer with
      * the same email already exists in the workspace it is returned instead of creating a duplicate,
-     * and the API's duplicate-email error (HTTP 400) is recovered by re-fetching the existing signer.
+     * and a duplicate-email race can be resolved with another lookup. If an OAuth challenge
+     * specifically denies documents:read, creation still uses documents:write without lookup recovery.
+     * An InvalidEmail refusal is returned directly to the caller.
      *
      * Request body: `{"full_name":"John Dove","email":"john@example.com","whatsapp_phone_number":"+5548999990000"}`;
      * null fields are omitted. Response `data`:
@@ -76,11 +80,14 @@ class SignerResource internal constructor(
         val normalizedEmail = request.email?.let { requireValidEmail(it) }
         val normalizedRequest = request.copy(fullName = fullName, email = normalizedEmail)
         val id = accountId(accountId)
+        var lookupEmail = normalizedEmail
         if (normalizedEmail != null) {
-            val existing = findByEmail(normalizedEmail, id)
-            if (existing != null) {
-                logger.info("Using existing signer", mapOf("signerId" to existing.id))
-                return existing
+            try {
+                findByEmail(normalizedEmail, id)?.let { return it }
+            } catch (e: ApiException) {
+                val challenge = e.challenge
+                if (e.statusCode != 403 || challenge?.isInsufficientScope != true || challenge.scope != OAuthScope.DOCUMENTS_READ) throw e
+                lookupEmail = null
             }
         }
         logger.info("Creating signer", mapOf("hasEmail" to (normalizedEmail != null)))
@@ -91,8 +98,8 @@ class SignerResource internal constructor(
         } catch (e: ApiException) {
             // The API rejects a duplicate email with 400 (and historically 409). If we lost a race
             // with a concurrent create, fall back to the existing signer instead of failing.
-            if (e.statusCode in DUPLICATE_STATUS_CODES && normalizedEmail != null) {
-                val duplicate = findByEmail(normalizedEmail, id)
+            if (lookupEmail != null && e.statusCode in DUPLICATE_STATUS_CODES && e.code != ApiErrorCode.INVALID_EMAIL) {
+                val duplicate = findByEmail(lookupEmail, id)
                 if (duplicate != null) {
                     logger.info("Signer already exists, using existing signer", mapOf("signerId" to duplicate.id))
                     return duplicate
@@ -561,10 +568,7 @@ class SignerResource internal constructor(
      *
      * Wire operation: `POST /v1/signature`.
      *
-     * Request body (`image/png`; optional members may be omitted):
-     * ```json
-     * "<binary bytes>"
-     * ```
+     * Send the raw PNG or JPEG file as the request body.
      *
      * Response 200 body
      * ```json
