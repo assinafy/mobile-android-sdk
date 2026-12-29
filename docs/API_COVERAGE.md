@@ -11,11 +11,11 @@ Account calls use an API key or scoped bearer token. Signer calls use the creden
 and their access code. Download links carry their own token. Public OAuth uses PKCE without a client
 secret; internal token-exchange grants are outside the Android client.
 
-Creation of assignments, envelopes and template documents accepts an optional
-`Idempotency-Key` header. For assignments, OAuth needs `documents:read` as well as
+Creation of workspaces, teams, signers, fields, tags, uploaded documents, assignments, envelopes and
+template documents accepts an optional `Idempotency-Key` header. For assignments, OAuth needs `documents:read` as well as
 `documents:write` for a replay to return the original assignment. Scheduling accepts no key.
-All three creation paths support `require_signature_image`. The setting also applies to
-scheduled assignments and envelopes. Personal email preferences and workspace policies
+Assignments, envelopes and template documents support `require_signature_image`, `hide_signers` and
+`hide_signer_count`. The settings also apply to scheduled assignments and envelopes. Personal email preferences and workspace policies
 include `SignerEmailFailed`. Personal push preferences exclude it.
 
 ## Accounts
@@ -194,18 +194,18 @@ include `SignerEmailFailed`. Personal push preferences exclude it.
 | `GET /v1/signers/{signerId}/document` | `signerDocuments.getCurrent` | signerAccessCode |
 | `GET /v1/sign` | `signerDocuments.getAssignment` | signerAccessCode |
 | `POST /v1/documents/{documentId}/assignments/{assignmentId}` | `signerDocuments.sign` | signerAccessCode |
-| `PUT /v1/documents/{documentId}/assignments/{assignmentId}/reject` | `assignments.decline` | signerAccessCode |
+| `PUT /v1/documents/{documentId}/assignments/{assignmentId}/reject` | `signerDocuments.decline` | signerAccessCode |
 | `PUT /v1/signers/documents/sign-multiple` | `signerDocuments.signMultiple` | signerAccessCode |
 | `PUT /v1/signers/documents/decline-multiple` | `signerDocuments.declineMultiple` | signerAccessCode |
 | `POST /v1/verify` | `signerDocuments.verifyEmail` | signerAccessCode |
-| `PUT /v1/documents/{documentId}/signers/confirm-data` | `documents.confirmSignerData` | signerAccessCode |
+| `PUT /v1/documents/{documentId}/signers/confirm-data` | `signerDocuments.confirmData` | signerAccessCode |
 | `PUT /v1/signers/accept-terms` | `signerDocuments.acceptTerms` | signerAccessCode |
 | `PUT /v1/signers/language` | `signerDocuments.setLanguage` | signerAccessCode |
 | `PUT /v1/signers/stop-reminders` | `signerDocuments.stopReminders` | signerAccessCode |
 | `POST /v1/signature` | `signerDocuments.uploadSignature` | signerAccessCode |
 | `GET /v1/signature/{signatureType}` | `signerDocuments.downloadSignature` | signerAccessCode |
-| `GET /v1/signers/{signerId}/documents` | `signerDocuments.list` | apiKeyAuth, bearerAuth, signerAccessCode |
-| `GET /v1/signers/{signerId}/documents/search` | `signerDocuments.search` | apiKeyAuth, bearerAuth, signerAccessCode |
+| `GET /v1/signers/{signerId}/documents` | `signerDocuments.list`, `signers.listDocumentsAsWorkspace` | apiKeyAuth, bearerAuth, signerAccessCode |
+| `GET /v1/signers/{signerId}/documents/search` | `signerDocuments.search`, `signers.searchDocumentsAsWorkspace` | apiKeyAuth, bearerAuth, signerAccessCode |
 | `GET /v1/signers/{signerId}/documents/{documentId}/download/{artifactName}` | `signerDocuments.download` | signerAccessCode |
 | `POST /v1/sign/certified-copy` | `signerDocuments.resendCertifiedCopy` | signerAccessCode |
 | `GET /v1/signers/downloads/{token}` | `signerDocuments.downloadCertifiedCopy` | Public |

@@ -10,7 +10,7 @@ Coroutine-first Kotlin client for the [Assinafy API v1](https://api.assinafy.com
 - SDK build: Kotlin 2.5.0, Gradle 9.9.4, AGP 9.5.3, and JDK 25 LTS.
 
 ```kotlin
-dependencies { implementation("com.assinafy:assinafy-android-sdk:2.17.0") }
+dependencies { implementation("com.assinafy:assinafy-android-sdk:2.18.0") }
 ```
 
 The AAR declares `INTERNET` and ships consumer R8 rules. See [API_REFERENCE.md](docs/API_REFERENCE.md) for every operation and payload, [API_COVERAGE.md](docs/API_COVERAGE.md) for the endpoint map, and [TESTING.md](docs/TESTING.md) for test tiers.
@@ -65,7 +65,7 @@ val assignment = backend.assignments.create(document.id, request)
 val invitationUrl = assignment.signingUrls?.firstOrNull { it.signerId == signer.id }?.url
 ```
 
-Generate and store a unique `requestId` per document before sending. Reuse the key only after a lost creation response. OAuth also needs `documents:read` to retrieve the assignment. For `collect`, place at least one field per signer in `entries` using IDs from `document.pages` and `fields.list()`. For `virtual`, confirm signer data and pass an empty list as `fieldValues`.
+Generate and store a unique `requestId` per document before sending. Reuse the key only after a lost creation response. OAuth also needs `documents:read` to retrieve the assignment. Uploads, signers, fields, tags, teams and workspaces accept their own key too. For `collect`, place at least one field per signer in `entries` with `DisplaySettings`, using IDs from `document.pages` and `fields.list()`. For `virtual`, confirm signer data and pass an empty list as `fieldValues`.
 
 | Verification | Notification | Requirements and completion |
 |---|---|---|
@@ -91,8 +91,9 @@ val page = signerClient.signerDocuments.getAssignment(accessCode, null, expandEn
 require(confirmedSignature && (page.requireScrollToEnd != true || reachedEnd))
 signerClient.signerDocuments.sign(page.id, requireNotNull(page.assignment).id, accessCode, fieldValues, scrolledToEnd = reachedEnd)
 ```
-Set `acceptedTerms`, `confirmedSignature` and `reachedEnd` only from actual signer actions. Set `request.requireScrollToEnd = true` to require scrolling. For a `choice` field, submit the exact selected text.
+Set `acceptedTerms`, `confirmedSignature` and `reachedEnd` only from actual signer actions. Set `request.requireScrollToEnd = true` to require scrolling. For a `choice` field, submit the exact selected text; for a `checkbox`, pass a boolean to `SignAssignmentItemRequest`, and a number for numeric fields.
 To require an image for virtual signing, set `requireSignatureImage = true` on the assignment, envelope or template request. Check `self.hasSignature` and `self.hasInitial`. Before signing, upload a missing image supplied by the signer with `signerClient.signerDocuments.uploadSignature(accessCode, png, SignatureType.SIGNATURE)`. Collect also needs initials via `SignatureType.INITIAL`. Certificate signers need neither image.
+On paid plans, set `hideSigners = true` on the assignment, envelope or template to keep signers from seeing each other; `hideSignerCount = true` also withholds how many there are. Neither works with `DigitalCertificate`. For collect, `fieldName` and `fieldRequired` change a field's name and requirement on this document only.
 For biometrics, read `getIdentityVerification(accessCode)`. Only when `canStart == true`, obtain explicit consent, call `startIdentityVerification(accessCode, consent = true)`, and open the hosted URL; never log or store it. Pending/InReview/Approved/Declined/Abandoned sessions cannot be replaced. The account reviews with `assignments.getIdentityVerification`, downloads only the named images for temporary use, and calls `reviewIdentityVerification`; rejection cancels the document.
 
 For `DigitalCertificate`, open the delivered invitation in a compatible browser. Assinafy runs the A1/A3 handshake; the app never receives the private key or calls the browser-extension routes. After every signature and review completes:
@@ -130,6 +131,8 @@ val envelope = backend.envelopes.create(envelopeRequest.copy(maxTotalCredits = c
     reminder = envelopeRequest.reminder
     allowHandoff = envelopeRequest.allowHandoff
     requireSignatureImage = envelopeRequest.requireSignatureImage
+    hideSigners = envelopeRequest.hideSigners
+    hideSignerCount = envelopeRequest.hideSignerCount
 })
 backend.envelopes.activities(envelope.id, ListParams(page = 1, perPage = 20))
 ```
@@ -142,7 +145,7 @@ For embedding, register an HTTPS origin through `embeddedSigning.addOrigin` on y
 
 ## Scheduled sends and delivery
 
-Omit `idempotencyKey` when scheduling assignments or envelopes. After `copy()`, reapply mutable options such as `reminder`, `approvers`, `allowHandoff`, `requireScrollToEnd` and `requireSignatureImage`.
+Omit `idempotencyKey` when scheduling assignments or envelopes. After `copy()`, reapply mutable options such as `reminder`, `approvers`, `allowHandoff`, `requireScrollToEnd`, `requireSignatureImage`, `hideSigners` and `hideSignerCount`.
 
 With an active paid plan or contract, use `assignments.schedule(document.id, request, sendAt)` with Unix seconds one hour to 90 days ahead, or `scheduleEnvelope(scheduledRequest, sendAt)`. Nothing is sent or charged until execution. Follow `listScheduledSends`; `nextAttemptAt` identifies a pending send postponed by the daily limit. Cancel with `cancelScheduledSend`, or execute with `sendScheduledNow`; a refused immediate send remains pending. Expirations must be at least two hours after send time.
 
@@ -187,7 +190,8 @@ For amendments, send `parentDocumentId`, `relationType`, and only the delta, the
 
 - `ValidationException`: input rejected before network I/O.
 - Read `ApiException.statusCode`, `code`, `fieldErrors`, `challenge` and `retryAfter`. For `ApiErrorCode.SIGNATURE_MISSING`, request the image before the next signing attempt.
-- `OAuthException`: flat OAuth error.
+- `OAuthException`: flat OAuth error. On `userInfo`, `INVALID_TOKEN` asks for a refresh and `INSUFFICIENT_SCOPE` for a new connection.
+- After `authentication.changePassword` with a login token, build a client with `accessToken` when the response carries one; the previous token stops working.
 - `NetworkException`: I/O failure. Coroutine cancellation is preserved.
 
 Only `GET`/`HEAD`/`OPTIONS` retry `429`, at most twice and for up to 30 seconds. Use structured scopes (`viewModelScope`, `lifecycleScope`) and never block the main thread.

@@ -76,9 +76,38 @@ class TeamResource internal constructor(
      * ```
      */
     suspend fun create(name: String, visibility: String? = null, accountId: String? = null): Team =
-        call("Failed to create team", Team::class.java) {
-            http.post(teamsPath(accountId), teamBody(name, visibility))
+        createTeam(name, visibility, null, accountId)
+
+    /**
+     * Creates a team with `POST /v1/accounts/{accountId}/teams` and an `Idempotency-Key` header.
+     * A repeated explicit call with the same key after a lost response returns the first result; a
+     * key still in progress answers 409 `IdempotencyKeyInUse`. The SDK never replays the request itself.
+     *
+     * Request body
+     * ```json
+     * {"name":"Legal","visibility":"team"}
+     * ```
+     * Response 200 `data`
+     * ```json
+     * {"id":"team-1","name":"Legal","visibility":"team","member_ids":[],
+     *  "created_at":"2026-01-01T00:00:00Z","updated_at":"2026-01-01T00:00:00Z"}
+     * ```
+     *
+     * @param name Team name, 1 to 64 characters.
+     * @param visibility Optional visibility; null uses the API default.
+     * @param idempotencyKey Unique printable ASCII key for this team.
+     * @param accountId Account override; null uses the client's default account.
+     * @return Created team.
+     */
+    suspend fun create(name: String, visibility: String?, idempotencyKey: String, accountId: String?): Team =
+        createTeam(name, visibility, idempotencyKey, accountId)
+
+    private suspend fun createTeam(name: String, visibility: String?, idempotencyKey: String?, accountId: String?): Team {
+        ApiValidator.requireIdempotencyKey(idempotencyKey)
+        return call("Failed to create team", Team::class.java) {
+            http.postIdempotent(teamsPath(accountId), teamBody(name, visibility), idempotencyKey)
         }
+    }
 
     /**
      * Changes the name or visibility as an owner with `teams:write`. Omit unchanged properties.

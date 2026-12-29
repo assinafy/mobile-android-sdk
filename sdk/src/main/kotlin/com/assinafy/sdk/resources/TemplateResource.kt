@@ -54,9 +54,36 @@ class TemplateResource internal constructor(
      * @param accountId Account override; otherwise the client's default account is used.
      * @return Matching templates and optional pagination-header metadata.
      */
-    suspend fun list(params: ListParams = ListParams(), accountId: String? = null): PaginatedResult<TemplateListItem> {
+    suspend fun list(params: ListParams = ListParams(), accountId: String? = null): PaginatedResult<TemplateListItem> =
+        list(params, expandDefaultDocumentTags = false, accountId)
+
+    /**
+     * Lists templates with `GET /v1/accounts/{accountId}/templates`, adding
+     * `expand=default_document_tags` when requested; without it the API leaves those tags out.
+     * Query: `search`, `status`, `tags`, `sort`, `page`, `per-page`. Request body: none.
+     *
+     * Response 200 `data`
+     * ```json
+     * [{"resource":"template","id":"template-1","account_id":"account-1","team_id":null,"name":"Agreement",
+     *   "status":"Ready","tags":[],"default_document_tags":[{"id":"tag-1","name":"Legal"}],"roles":[],
+     *   "created_at":"2026-01-01T00:00:00Z","updated_at":"2026-01-01T00:00:00Z"}]
+     * ```
+     *
+     * @param params Search, status, tag-ID, sort and pagination filters.
+     * @param expandDefaultDocumentTags Includes the tags applied to every document created from each template.
+     * @param accountId Account override; otherwise the client's default account is used.
+     * @return Matching templates and optional pagination-header metadata.
+     */
+    suspend fun list(
+        params: ListParams,
+        expandDefaultDocumentTags: Boolean,
+        accountId: String? = null,
+    ): PaginatedResult<TemplateListItem> {
         val id = accountId(accountId)
-        val query = params.copy(method = null, envelopeId = null).toQueryMap()
+        val query = buildMap {
+            putAll(params.copy(method = null, envelopeId = null).toQueryMap())
+            if (expandDefaultDocumentTags) put("expand", "default_document_tags")
+        }
         return callList("Failed to list templates", TemplateListItem::class.java) {
             http.get("/accounts/${pathSegment(id)}/templates", query)
         }

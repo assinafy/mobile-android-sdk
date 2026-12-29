@@ -131,6 +131,15 @@ class OkHttpApiClient private constructor(
         teamId: String,
     ): HttpRawResponse = uploadFile(path, "file", fileName, fileData, contentType, teamId)
 
+    override suspend fun postDocumentIdempotent(
+        path: String,
+        fileName: String,
+        fileData: ByteArray,
+        contentType: String,
+        teamId: String?,
+        idempotencyKey: String,
+    ): HttpRawResponse = uploadFile(path, "file", fileName, fileData, contentType, teamId, idempotencyKey)
+
     private suspend fun uploadFile(
         path: String,
         fieldName: String,
@@ -138,13 +147,16 @@ class OkHttpApiClient private constructor(
         fileData: ByteArray,
         contentType: String,
         teamId: String?,
+        idempotencyKey: String? = null,
     ): HttpRawResponse {
         val form = MultipartBody.Builder()
             .setType(MultipartBody.FORM)
             .addFormDataPart(fieldName, fileName, fileData.toRequestBody(contentType.toMediaType()))
             .also { if (teamId != null) it.addFormDataPart("team_id", teamId) }
             .build()
-        return execute(Request.Builder().url(url(path)).post(form).build())
+        val request = Request.Builder().url(url(path)).post(form)
+        idempotencyKey?.let { request.header("Idempotency-Key", it) }
+        return execute(request.build())
     }
 
     override suspend fun put(path: String, jsonBody: String?): HttpRawResponse {

@@ -95,6 +95,10 @@ class AssignmentResource internal constructor(
      * without charging or inviting twice. OAuth needs documents:read to retrieve it by key.
      * Set `requireSignatureImage` to require a stored signature for virtual signing. Certificate
      * signers are exempt. Collect requires signature and initials images regardless of this flag.
+     * Set `hideSigners` on a paid plan to keep signers from seeing each other in the document data,
+     * messages and their certified copy. Add `hideSignerCount` to withhold how many there are. The
+     * sender, approvers and copy receivers still see everyone. Certificate signers are not supported.
+     * A field's `fieldName` and `fieldRequired` override its definition on this document only.
      *
      * Wire operation: `POST /v1/documents/{documentId}/assignments`
      *
@@ -103,6 +107,8 @@ class AssignmentResource internal constructor(
      * {
      *   "method": "collect",
      *   "allow_handoff": true,
+     *   "hide_signers": false,
+     *   "hide_signer_count": false,
      *   "approvers": [{"id": "reviewer", "verification_method": "Email"}],
      *   "signers": [
      *     {
@@ -124,6 +130,8 @@ class AssignmentResource internal constructor(
      *           "signer_id": "id-placeholder",
      *           "field_id": "example",
      *           "sign_as": "Sign",
+     *           "field_name": "Job title",
+     *           "field_required": false,
      *           "display_settings": {
      *             "left": 69,
      *             "top": 282,
@@ -259,9 +267,11 @@ class AssignmentResource internal constructor(
      * {
      *   "method": "collect",
      *   "allow_handoff": true,
+     *   "hide_signers": false,
+     *   "hide_signer_count": false,
      *   "approvers": [{"id": "reviewer", "verification_method": "Email"}],
      *   "signers": [{"id": "signer-placeholder", "step": 1, "embedded": false, "verification_method": "Whatsapp", "notification_methods": ["Whatsapp"], "sign_as": "Sign"}],
-     *   "entries": [{"page_id": "page-placeholder", "fields": [{"signer_id": "signer-placeholder", "field_id": "field-placeholder", "sign_as": "Sign", "display_settings": {"left": 72, "top": 640, "width": 180, "height": 40, "fontSize": 12}}]}]
+     *   "entries": [{"page_id": "page-placeholder", "fields": [{"signer_id": "signer-placeholder", "field_id": "field-placeholder", "sign_as": "Sign", "field_name": "Job title", "field_required": false, "display_settings": {"left": 72, "top": 640, "width": 180, "height": 40, "fontSize": 12}}]}]
      * }
      * ```
      *
@@ -528,7 +538,6 @@ class AssignmentResource internal constructor(
      * {
      *   "id": "verification-placeholder",
      *   "status": "InReview",
-     *   "provider": "AssinafyVerify",
      *   "verification_method": "IdDocumentFaceMatchBasic",
      *   "reason_codes": [
      *     {
@@ -632,7 +641,6 @@ class AssignmentResource internal constructor(
      * {
      *   "id": "verification-placeholder",
      *   "status": "Approved",
-     *   "provider": "AssinafyVerify",
      *   "verification_method": "IdDocumentFaceMatchBasic",
      *   "reason_codes": [
      *     {
@@ -833,6 +841,8 @@ class AssignmentResource internal constructor(
      * {
      *   "method": "collect",
      *   "allow_handoff": true,
+     *   "hide_signers": false,
+     *   "hide_signer_count": false,
      *   "approvers": [{"id": "reviewer", "verification_method": "Email"}],
      *   "signers": [
      *     {
@@ -854,6 +864,8 @@ class AssignmentResource internal constructor(
      *           "signer_id": "example",
      *           "field_id": "example",
      *           "sign_as": "Sign",
+     *           "field_name": "Job title",
+     *           "field_required": false,
      *           "display_settings": {
      *             "left": 0,
      *             "top": 0,
@@ -908,6 +920,7 @@ class AssignmentResource internal constructor(
         val id = pathSegment(requireId(documentId, "Document ID"))
         ApiValidator.requireSendAt(sendAt)
         if (request.idempotencyKey != null) throw ValidationException("Scheduled assignments do not support idempotency keys")
+        ApiValidator.requireAtLeastOne(request.signers, "signer")
         val body = AssignmentValidation.normalise(request) + mapOf("send_at" to sendAt)
         return call(
             "Failed to schedule assignment",
@@ -927,6 +940,8 @@ class AssignmentResource internal constructor(
      *   "message": "example",
      *   "reminder": "weekly",
      *   "allow_handoff": true,
+     *   "hide_signers": false,
+     *   "hide_signer_count": false,
      *   "require_signature_image": true,
      *   "max_total_credits": 0,
      *   "signers": [

@@ -106,7 +106,11 @@ data class AssignmentItem(
     @SerializedName("display_settings") val displaySettings: Any? = null,
     @SerializedName("value") val value: Any? = null,
     @SerializedName("completed") val completed: Boolean = false,
-)
+) {
+    /** Name this document gave the field, already applied to [field]; null when it keeps its own name. */
+    @SerializedName("field_name")
+    val fieldName: String? = null
+}
 
 /**
  * Signature assignment returned by create, expiration, and document-detail operations.
@@ -142,6 +146,14 @@ data class Assignment(
     @SerializedName("document_id") val documentId: String? = null,
     @SerializedName("created_at") val createdAt: String? = null,
 ) {
+    /** True when the signers are hidden from each other; absent otherwise. */
+    @SerializedName("hide_signers")
+    val hideSigners: Boolean? = null
+
+    /** True when signers are not told how many they are; absent otherwise. */
+    @SerializedName("hide_signer_count")
+    val hideSignerCount: Boolean? = null
+
     // Gson must initialize the empty signer list when signer-scoped projections omit it.
     private constructor() : this(id = "")
 }

@@ -9,6 +9,7 @@ import com.assinafy.sdk.http.HttpRawResponse
 import com.assinafy.sdk.request.AssignmentEntry
 import com.assinafy.sdk.request.AssignmentFieldPlacement
 import com.assinafy.sdk.request.CreateAssignmentRequest
+import com.assinafy.sdk.request.DisplaySettings
 import com.assinafy.sdk.request.SignerReference
 import com.google.gson.Gson
 import com.google.gson.JsonParser
@@ -41,7 +42,7 @@ class AssignmentResourceTest {
         assertThatThrownBy { runBlocking { resource.create("doc", CreateAssignmentRequest(signers = signers, copyReceivers = listOf(" "))) } }
             .isInstanceOf(ValidationException::class.java)
         listOf(Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY).forEach { invalid ->
-            val entries = listOf(AssignmentEntry("page", listOf(AssignmentFieldPlacement("signer", "field", com.assinafy.sdk.request.DisplaySettings(invalid, 1f, 1f, 1f, 1f)))))
+            val entries = listOf(AssignmentEntry("page", listOf(AssignmentFieldPlacement("signer", "field", DisplaySettings(invalid, 1f, 1f, 1f, 1f)))))
             assertThatThrownBy { runBlocking { resource.create("doc", CreateAssignmentRequest(signers = signers, entries = entries)) } }
                 .isInstanceOf(ValidationException::class.java)
         }
@@ -124,7 +125,7 @@ class AssignmentResourceTest {
             method = AssignmentMethod.COLLECT,
             signers = listOf(SignerReference.ofId(" signer-1 "), SignerReference.ofId("signer-2")),
             entries = listOf(
-                AssignmentEntry(" page-1 ", listOf(AssignmentFieldPlacement(" signer-1 ", " field-1 "))),
+                AssignmentEntry(" page-1 ", listOf(AssignmentFieldPlacement(" signer-1 ", " field-1 ", DisplaySettings(1f, 1f, 1f, 1f, 12f)))),
             ),
         )
 
@@ -136,7 +137,7 @@ class AssignmentResourceTest {
         resource.create(
             "doc-1",
             request.copy(
-                entries = request.entries.orEmpty() + AssignmentEntry("page-1", listOf(AssignmentFieldPlacement("signer-2", "field-2"))),
+                entries = request.entries.orEmpty() + AssignmentEntry("page-1", listOf(AssignmentFieldPlacement("signer-2", "field-2", DisplaySettings(1f, 1f, 1f, 1f, 12f)))),
             ),
         )
 
@@ -162,7 +163,7 @@ class AssignmentResourceTest {
                 signers = listOf(SignerReference.ofId("signer-1")),
                 entries = listOf(
                     AssignmentEntry("page-1", emptyList()),
-                    AssignmentEntry("page-2", listOf(AssignmentFieldPlacement("signer-1", "field-1"))),
+                    AssignmentEntry("page-2", listOf(AssignmentFieldPlacement("signer-1", "field-1", DisplaySettings(1f, 1f, 1f, 1f, 12f)))),
                 ),
             )
 

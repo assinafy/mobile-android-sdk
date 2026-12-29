@@ -396,7 +396,7 @@ class SignerDocumentResourceTest {
     }
 
     @Test
-    fun `list sends only documented pagination and parses documents plus headers`() = runTest {
+    fun `list sends its filters without tags and parses documents plus headers`() = runTest {
         val http = MockApiHttpClient()
         http.enqueue(
             envelope(
@@ -413,11 +413,11 @@ class SignerDocumentResourceTest {
         val result = SignerDocumentResource(http).list(
             "signer/1",
             "code+/=",
-            ListParams(page = 2, perPage = 25, search = "must-not-be-sent"),
+            ListParams(page = 2, perPage = 25, search = "NDA", tags = listOf("must-not-be-sent")),
         )
 
         assertThat(http.lastCall().path).isEqualTo(
-            "/signers/signer%2F1/documents?signer-access-code=code%2B%2F%3D&page=2&per-page=25",
+            "/signers/signer%2F1/documents?signer-access-code=code%2B%2F%3D&page=2&per-page=25&search=NDA",
         )
         assertThat(result.data.single().name).isEqualTo("Agreement.pdf")
         assertThat(result.data.single().assignment?.id).isEqualTo("assignment-1")

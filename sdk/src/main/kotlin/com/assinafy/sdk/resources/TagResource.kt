@@ -4,7 +4,10 @@ import com.assinafy.sdk.Logger
 import com.assinafy.sdk.NoOpLogger
 import com.assinafy.sdk.exceptions.ValidationException
 import com.assinafy.sdk.http.ApiHttpClient
+import com.assinafy.sdk.models.PaginatedResult
 import com.assinafy.sdk.models.Tag
+import com.assinafy.sdk.request.ListParams
+import com.assinafy.sdk.util.ApiValidator
 
 /**
  * Workspace-scoped tag management. Tags are case-insensitive labels (unique per workspace) that
@@ -64,14 +67,30 @@ class TagResource internal constructor(
      */
     suspend fun list(expandUsage: Boolean, search: String? = null, accountId: String? = null): List<Tag> {
         val accId = accountId(accountId)
-        val query = buildMap {
-            search?.takeIf { it.isNotBlank() }?.let { put("search", it) }
-            if (expandUsage) put("expand", "in_use,documents_count,templates_count,default_for_templates_count")
-        }
-        val result = callList("Failed to list tags", Tag::class.java) {
-            http.get("/accounts/${pathSegment(accId)}/tags", query)
-        }
-        return result.data
+        val query = tagQuery(ListParams(search = search?.takeIf { it.isNotBlank() }), expandUsage)
+        return callList("Failed to list tags", Tag::class.java) { http.get("/accounts/${pathSegment(accId)}/tags", query) }.data
+    }
+
+    /**
+     * Lists one page of tags with `GET /v1/accounts/{accountId}/tags`. Query: `search`, `sort`, `page`,
+     * `per-page` and, with [expandUsage], `expand`. Request body: none.
+     *
+     * Response 200 `data` payload; the counters are present only with [expandUsage]:
+     * ```json
+     * [{"resource":"tag","id":"tag-1","name":"Legal","color":"2072b9","created_at":"2026-01-01T00:00:00Z",
+     *   "updated_at":"2026-01-01T00:00:00Z","in_use":true,"documents_count":3,"templates_count":1,
+     *   "default_for_templates_count":0}]
+     * ```
+     *
+     * @param params Search, pagination and `sort` by `name`, `created_at` or `updated_at`, with `-` for descending.
+     * @param expandUsage Adds usage counters; members who do not see every team receive 403.
+     * @param accountId Account override; otherwise the client's default account is used.
+     * @return Tags and optional pagination-header metadata.
+     */
+    suspend fun list(params: ListParams, expandUsage: Boolean = false, accountId: String? = null): PaginatedResult<Tag> {
+        val accId = accountId(accountId)
+        val query = tagQuery(ListParams(params.page, params.perPage, params.search, params.sort), expandUsage)
+        return callList("Failed to list tags", Tag::class.java) { http.get("/accounts/${pathSegment(accId)}/tags", query) }
     }
 
     /**
@@ -108,7 +127,35 @@ class TagResource internal constructor(
      * @return Created tag.
      * @throws ValidationException for an invalid account, name, or color.
      */
-    suspend fun create(name: String, color: String? = null, accountId: String? = null): Tag {
+    suspend fun create(name: String, color: String? = null, accountId: String? = null): Tag =
+        createTag(name, color, null, accountId)
+
+    /**
+     * Creates a tag with `POST /v1/accounts/{accountId}/tags` and an `Idempotency-Key` header.
+     * A repeated explicit call with the same key after a lost response returns the first result; a
+     * key still in progress answers 409 `IdempotencyKeyInUse`. The SDK never replays the request itself.
+     *
+     * Request body
+     * ```json
+     * {"name":"Legal","color":"2072b9"}
+     * ```
+     * Response 200 `data`
+     * ```json
+     * {"resource":"tag","id":"tag-1","name":"Legal","color":"2072b9",
+     *  "created_at":"2026-01-01T00:00:00Z","updated_at":"2026-01-01T00:00:00Z"}
+     * ```
+     *
+     * @param name Tag name, up to 64 characters.
+     * @param color Optional six-character hex color.
+     * @param idempotencyKey Unique printable ASCII key for this tag.
+     * @param accountId Account override; null uses the client's default account.
+     * @return Created tag.
+     */
+    suspend fun create(name: String, color: String?, idempotencyKey: String, accountId: String?): Tag =
+        createTag(name, color, idempotencyKey, accountId)
+
+    private suspend fun createTag(name: String, color: String?, idempotencyKey: String?, accountId: String?): Tag {
+        ApiValidator.requireIdempotencyKey(idempotencyKey)
         val accId = accountId(accountId)
         val tagName = normalizeName(name)
         validateColor(color)
@@ -117,7 +164,7 @@ class TagResource internal constructor(
             color?.let { put("color", it.removePrefix("#")) }
         }
         return call("Failed to create tag", Tag::class.java) {
-            http.post("/accounts/${pathSegment(accId)}/tags", toJson(body))
+            http.postIdempotent("/accounts/${pathSegment(accId)}/tags", toJson(body), idempotencyKey)
         }
     }
 
@@ -235,6 +282,11 @@ class TagResource internal constructor(
 
     /** Tag-value validation constants. */
     companion object {
+        private const val USAGE_EXPANSION = "in_use,documents_count,templates_count,default_for_templates_count"
+
+        internal fun tagQuery(params: ListParams, expandUsage: Boolean): Map<String, Any?> =
+            params.toQueryMap() + if (expandUsage) mapOf("expand" to USAGE_EXPANSION) else emptyMap()
+
         private val COLOR = Regex("^#?[0-9a-fA-F]{6}$")
     }
 }

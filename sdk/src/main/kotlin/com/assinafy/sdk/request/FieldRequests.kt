@@ -23,6 +23,14 @@ data class CreateFieldRequest(
     /** Pick-one display from [com.assinafy.sdk.ChoiceField], menu or radio. */
     @SerializedName("display")
     var display: String? = null
+
+    /** Whether the field can be placed on documents; active when omitted. Reapply after data-class copy. */
+    @SerializedName("is_active")
+    var isActive: Boolean? = null
+
+    /** Optional unique key, sent as the `Idempotency-Key` header and never in the body. Reapply after data-class copy. */
+    @Transient
+    var idempotencyKey: String? = null
 }
 
 /**
@@ -48,6 +56,14 @@ data class UpdateFieldRequest(
     /** Pick-one display from [com.assinafy.sdk.ChoiceField], menu or radio. */
     @SerializedName("display")
     var display: String? = null
+
+    /** Replacement type from `GET /field-types`. Reapply after data-class copy. */
+    @SerializedName("type")
+    var type: String? = null
+
+    /** Whether a signer must supply a value. Reapply after data-class copy. */
+    @SerializedName("is_required")
+    var isRequired: Boolean? = null
 }
 
 /**

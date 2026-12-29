@@ -61,6 +61,19 @@ interface ApiHttpClient {
         teamId: String,
     ): HttpRawResponse = throw UnsupportedOperationException("Transport does not support team uploads")
 
+    /**
+     * Uploads a document with an `Idempotency-Key` header, into [teamId] when given. A transport
+     * without this support must fail before uploading.
+     */
+    suspend fun postDocumentIdempotent(
+        path: String,
+        fileName: String,
+        fileData: ByteArray,
+        contentType: String,
+        teamId: String?,
+        idempotencyKey: String,
+    ): HttpRawResponse = throw UnsupportedOperationException("Transport does not support idempotent uploads")
+
     /** PUT [path] with an optional JSON [jsonBody] (a null value sends an empty body). */
     suspend fun put(path: String, jsonBody: String? = null): HttpRawResponse
 

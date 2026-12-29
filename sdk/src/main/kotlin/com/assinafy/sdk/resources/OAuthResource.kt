@@ -422,7 +422,7 @@ class OAuthResource internal constructor(
     suspend fun userInfo(): UserInfo {
         val transport = bearerHttp ?: throw OAuthException(OAuthException.INVALID_REQUEST, "UserInfo requires an OAuth access token")
         val response = request("Failed to fetch OAuth userinfo") { transport.get(USERINFO_PATH) }
-        if (response.statusCode !in 200..299) throw response.toOAuthException()
+        if (response.statusCode !in 200..299) throw response.toOAuthException(bearer = true)
         return parseResponse(response, UserInfo::class.java, listOf("sub"))
     }
 
@@ -540,7 +540,9 @@ class OAuthResource internal constructor(
     private suspend fun token(body: Map<String, String>): OAuthTokens {
         val response = request("OAuth token request failed") { publicHttp.postForm(TOKEN_PATH, body) }
         if (response.statusCode !in 200..299) throw response.toOAuthException()
-        return parseResponse(response, OAuthTokens::class.java, listOf("access_token", "token_type")).also {
+        // Gson skips constructor defaults, so an omitted optional lifetime would otherwise read as zero.
+        val defaults = mapOf("expires_in" to 3_600)
+        return parseResponse(response, OAuthTokens::class.java, listOf("access_token", "token_type"), defaults).also {
             if (!it.tokenType.equals("Bearer", ignoreCase = true) || it.expiresIn <= 0) {
                 throw OAuthException(OAuthException.INVALID_RESPONSE, "Invalid token type or lifetime", response.statusCode)
             }
@@ -562,7 +564,7 @@ class OAuthResource internal constructor(
         return metadata
     }
 
-    private fun <T> parseResponse(response: HttpRawResponse, type: Class<T>, required: List<String>): T {
+    private fun <T> parseResponse(response: HttpRawResponse, type: Class<T>, required: List<String>, defaults: Map<String, Number> = emptyMap()): T {
         try {
             val json = GSON.fromJson(response.body ?: "", JsonObject::class.java)
                 ?: throw OAuthException(OAuthException.INVALID_RESPONSE, "Empty OAuth response", response.statusCode)
@@ -573,6 +575,7 @@ class OAuthResource internal constructor(
             ) {
                 throw OAuthException(OAuthException.INVALID_RESPONSE, "OAuth response is missing required fields", response.statusCode)
             }
+            defaults.forEach { (name, value) -> if (!json.has(name)) json.addProperty(name, value) }
             return GSON.fromJson(json, type)
         } catch (_: JsonParseException) {
             throw OAuthException(OAuthException.INVALID_RESPONSE, "Malformed OAuth response", response.statusCode)
@@ -588,7 +591,8 @@ class OAuthResource internal constructor(
      * answer with a flat `{error, error_description}` body; userinfo answers `401`/`403` whose
      * detail lives in the `WWW-Authenticate` challenge instead.
      */
-    private fun HttpRawResponse.toOAuthException(): OAuthException {
+    /** Flat OAuth errors carry `error`; other refusals use the standard envelope, whose `message` explains them. */
+    private fun HttpRawResponse.toOAuthException(bearer: Boolean = false): OAuthException {
         val json = body?.takeIf { it.isNotBlank() }?.let {
             runCatching { JsonParser.parseString(it) as? JsonObject }.getOrNull()
         }
@@ -596,9 +600,10 @@ class OAuthResource internal constructor(
         val description = json?.get("error_description")?.takeIf { it.isJsonPrimitive }?.asString
         val challenge = OAuthChallenge.parse(headers.entries.firstOrNull { it.key.equals("www-authenticate", ignoreCase = true) }?.value)
         return OAuthException(
-            error = error ?: challenge?.error ?: defaultErrorFor(statusCode),
+            error = error ?: challenge?.error ?: defaultErrorFor(statusCode, bearer),
             errorDescription = description ?: challenge?.errorDescription
-                ?: challenge?.scope?.let { "Requires the $it scope" },
+                ?: challenge?.scope?.let { "Requires the $it scope" }
+                ?: json?.get("message")?.takeIf { it.isJsonPrimitive }?.asString,
             statusCode = statusCode,
         )
     }
@@ -618,9 +623,11 @@ class OAuthResource internal constructor(
             }
         }
 
-    private fun defaultErrorFor(statusCode: Int): String = when (statusCode) {
-        401 -> OAuthException.INVALID_CLIENT
-        400 -> OAuthException.INVALID_REQUEST
+    private fun defaultErrorFor(statusCode: Int, bearer: Boolean): String = when {
+        bearer && statusCode == 401 -> OAuthException.INVALID_TOKEN
+        bearer && statusCode == 403 -> OAuthException.INSUFFICIENT_SCOPE
+        statusCode == 401 -> OAuthException.INVALID_CLIENT
+        statusCode == 400 -> OAuthException.INVALID_REQUEST
         else -> "oauth_request_failed"
     }
 

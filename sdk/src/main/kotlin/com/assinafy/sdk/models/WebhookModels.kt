@@ -45,7 +45,7 @@ data class WebhookEventTypeInfo(
  *
  * @property resource API resource discriminator.
  * @property id Stable dispatch identifier used by the retry endpoint.
- * @property event Event identifier delivered in the payload.
+ * @property event Event identifier delivered in the payload; null once its activity no longer exists.
  * @property activityId Source activity identifier.
  * @property endpointId Endpoint the delivery was sent to; `null` once that endpoint is deleted.
  * @property endpoint Destination used for the attempt.
@@ -65,7 +65,7 @@ data class WebhookEventTypeInfo(
 data class WebhookDispatch(
     @SerializedName("resource") val resource: String? = null,
     @SerializedName("id") val id: String,
-    @SerializedName("event") val event: String,
+    @SerializedName("event") val event: String?,
     @SerializedName("activity_id") val activityId: Long? = null,
     @SerializedName("endpoint_id") val endpointId: String? = null,
     @SerializedName("endpoint") val endpoint: String? = null,
@@ -122,7 +122,7 @@ data class WebhookPayload(
  *
  * @property id Endpoint identifier.
  * @property name Label that tells endpoints apart, or `null`.
- * @property url Destination that receives event POST requests.
+ * @property url Destination that receives event POST requests; null on an endpoint that was never set up.
  * @property email Contact address for delivery-failure notices.
  * @property events Event identifiers delivered to this endpoint.
  * @property isActive Whether events are delivered to this endpoint.
@@ -137,7 +137,7 @@ data class WebhookPayload(
 data class WebhookEndpoint(
     @SerializedName("id") val id: String,
     @SerializedName("name") val name: String? = null,
-    @SerializedName("url") val url: String,
+    @SerializedName("url") val url: String?,
     @SerializedName("email") val email: String? = null,
     @SerializedName("events") val events: List<String> = emptyList(),
     @SerializedName("is_active") val isActive: Boolean = false,

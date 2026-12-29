@@ -6,10 +6,10 @@ import com.assinafy.sdk.exceptions.ValidationException
  * Common query parameters for list endpoints.
  *
  * @property page 1-based page number.
- * @property perPage Records per page (max 100). Sent as the hyphenated `per-page` key the API expects.
+ * @property perPage Records per page, 1 to 100; the API returns at most 50. Sent as the hyphenated `per-page` key.
  * @property search Partial-match search term.
  * @property sort Sort expression, e.g. `"name"` or `"-updated_at"`.
- * @property status Status filter (documents and templates list).
+ * @property status Status filter for documents, templates and envelopes; separate several document or template statuses with commas.
  * @property method Signature-method filter, `"virtual"` or `"collect"` (documents list).
  * @property envelopeId Filter documents to one envelope; null omits it.
  * @property tags Tag IDs to filter by; serialized as a comma-separated `tags` value (AND semantics).

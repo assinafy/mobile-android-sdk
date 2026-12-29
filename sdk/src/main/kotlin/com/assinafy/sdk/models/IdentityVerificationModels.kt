@@ -81,7 +81,7 @@ data class IdentityReviewer(
  *
  * @property id Stable verification or reviewer identifier.
  * @property status Current state; see [com.assinafy.sdk.IdentityVerificationStatus].
- * @property provider Verification provider identifier.
+ * @property provider Verification provider identifier; null when the API omits it.
  * @property verificationMethod Identity-document verification method used by this request.
  * @property reasonCodes Ordered provider review reasons; unknown codes retain their own description.
  * @property evidenceAvailable Whether the provider evidence summary could be fetched.
@@ -100,7 +100,7 @@ data class IdentityReviewer(
 data class SignerIdentityReview(
     @SerializedName("id") val id: String,
     @SerializedName("status") val status: String,
-    @SerializedName("provider") val provider: String,
+    @SerializedName("provider") val provider: String? = null,
     @SerializedName("verification_method") val verificationMethod: String,
     @SerializedName("reason_codes") val reasonCodes: List<IdentityReviewReason> = emptyList(),
     @SerializedName("evidence_available") val evidenceAvailable: Boolean,

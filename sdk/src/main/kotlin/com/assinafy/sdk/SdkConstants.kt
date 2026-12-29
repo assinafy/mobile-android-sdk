@@ -49,6 +49,24 @@ object DocumentStatus {
     /** Terminal state for a document whose signatures are complete and certificate is issued. */
     const val CERTIFICATED = "certificated"
 
+    /** The document is waiting for its signers. */
+    const val PENDING_SIGNATURE = "pending_signature"
+
+    /** Every signer finished and the final artifact is being produced. */
+    const val CERTIFICATING = "certificating"
+
+    /** Processing failed. */
+    const val FAILED_PROCESSING = "failed"
+
+    /** A signer declined the document. */
+    const val REJECTED_BY_SIGNER = "rejected_by_signer"
+
+    /** The workspace cancelled the document. */
+    const val REJECTED_BY_USER = "rejected_by_user"
+
+    /** The signing deadline passed. */
+    const val EXPIRED = "expired"
+
     /** Every signer signed; certification waits for the account's identity-review decision. */
     const val PENDING_IDENTITY_REVIEW = "pending_identity_review"
 
@@ -58,10 +76,10 @@ object DocumentStatus {
      * `certificating` is included because the API reports it once every signer has finished and the
      * final artifact is being produced — further metadata polling would never advance from there.
      */
-    val READY = setOf(METADATA_READY, "pending_signature", PENDING_IDENTITY_REVIEW, "certificating", CERTIFICATED)
+    val READY = setOf(METADATA_READY, PENDING_SIGNATURE, PENDING_IDENTITY_REVIEW, CERTIFICATING, CERTIFICATED)
 
     /** Terminal non-success statuses that stop a `DocumentResource.waitUntilReady` poll loop. */
-    val FAILED = setOf("failed", "rejected_by_signer", "rejected_by_user", "expired")
+    val FAILED = setOf(FAILED_PROCESSING, REJECTED_BY_SIGNER, REJECTED_BY_USER, EXPIRED)
 }
 
 /** Assignment-method wire values accepted by [com.assinafy.sdk.request.CreateAssignmentRequest]. */
@@ -431,6 +449,15 @@ object ApiErrorCode {
 
     /** The daily invitation limit was reached. Check Retry-After. */
     const val FREE_PLAN_EMAIL_LIMIT = "FreePlanEmailLimit"
+
+    /** One send needs more invitations than the whole daily limit. Do not retry; use fewer signers. */
+    const val FREE_PLAN_EMAIL_LIMIT_EXCEEDED = "FreePlanEmailLimitExceeded"
+
+    /** The owner has reached the free workspace limit. */
+    const val FREE_WORKSPACE_LIMIT = "FreeWorkspaceLimit"
+
+    /** Google has not verified the email of the account used for social login. */
+    const val GOOGLE_EMAIL_UNVERIFIED = "GoogleEmailUnverified"
 
     /** A required field is missing. */
     const val REQUIRED = "Required"

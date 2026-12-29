@@ -1309,8 +1309,8 @@ class SignerDocumentResource internal constructor(
     /**
      * Lists documents belonging to a signer.
      *
-     * Wire request: `GET /signers/{signerId}/documents?signer-access-code={code}&page={page}`
-     * `&per-page={perPage}`. Only the OpenAPI-documented pagination fields from [params] are sent.
+     * Wire request: `GET /signers/{signerId}/documents?signer-access-code={code}` plus the
+     * `status`, `method`, `envelope_id`, `search`, `sort`, `page` and `per-page` filters set in [params].
      * The response body is a `data` array of full [DocumentDetails] values, for example
      * `{"data":[{"id":"doc_123","account_id":"account_123","name":"Agreement.pdf",
      * "status":"pending_signature","artifacts":{},"tags":[],"pages":[],
@@ -1351,7 +1351,7 @@ class SignerDocumentResource internal constructor(
      *
      * @param signerId Signer ID placed in the URL path.
      * @param signerAccessCode One-time signer code sent only in the query.
-     * @param params Pagination; `page` is 1-based and `perPage` is between 1 and 100.
+     * @param params Filters, sort by `name` or `updated_at`, and pagination; tags are not sent.
      * @return Full signer documents plus optional pagination metadata.
      */
     suspend fun list(
@@ -1365,9 +1365,7 @@ class SignerDocumentResource internal constructor(
                 withSignerCode(
                     "/signers/${pathSegment(sid)}/documents",
                     signerAccessCode,
-                    "page" to params.page,
-                    "per-page" to params.perPage,
-                    "envelope_id" to params.envelopeId?.let { requireId(it, "Envelope ID") },
+                    *signerFilters(params),
                 ),
             )
         }
@@ -1424,19 +1422,8 @@ class SignerDocumentResource internal constructor(
         signerId: String,
         signerAccessCode: String,
         search: String? = null,
-    ): PaginatedResult<DocumentDetails> {
-        val sid = requireId(signerId, "Signer ID")
-        val term = search?.trim()?.takeIf { it.isNotEmpty() }
-        return callList("Failed to search signer documents", DocumentDetails::class.java) {
-            http.get(
-                withSignerCode(
-                    "/signers/${pathSegment(sid)}/documents/search",
-                    signerAccessCode,
-                    "search" to term,
-                ),
-            )
-        }
-    }
+    ): PaginatedResult<DocumentDetails> =
+        search(signerId, signerAccessCode, ListParams(search = search?.trim()?.takeIf { it.isNotEmpty() }))
 
     /**
      * Compatibility overload retained for callers compiled before signer downloads required an
@@ -1539,6 +1526,10 @@ class SignerDocumentResource internal constructor(
         "signer-access-code" to requireId(signerAccessCode, "Signer access code"),
         *query,
     )
+
+    /** The API ignores workspace tags when a signer access code authenticates the request. */
+    private fun signerFilters(params: ListParams): Array<Pair<String, Any?>> =
+        params.copy(tags = null).toQueryMap().toList().toTypedArray()
 
     private fun requireDocumentIds(documentIds: List<String>): List<String> {
         if (documentIds.isEmpty()) throw ValidationException("At least one document ID is required")
@@ -1753,8 +1744,7 @@ class SignerDocumentResource internal constructor(
                 withSignerCode(
                     "/signers/${pathSegment(sid)}/documents/search",
                     signerAccessCode,
-                    "search" to params.search,
-                    "envelope_id" to params.envelopeId?.let { requireId(it, "Envelope ID") },
+                    *signerFilters(params),
                 ),
             )
         }

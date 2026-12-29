@@ -156,10 +156,14 @@ class ResponseHandlerTest {
     }
 
     @Test
-    fun `handleList returns empty list on empty response body`() {
-        val response = HttpRawResponse(200, null, emptyMap())
-        val result = ResponseHandler.handleList(response, TestModel::class.java)
-        assertThat(result.data).isEmpty()
+    fun `handleList distinguishes an empty list from a response without one`() {
+        listOf(null, "", """{"status":200}""").forEach { body ->
+            assertThatThrownBy { ResponseHandler.handleList(HttpRawResponse(200, body, emptyMap()), TestModel::class.java) }
+                .isInstanceOf(AssinafyException::class.java)
+        }
+        listOf("""{"status":200,"data":[]}""", """{"status":200,"data":null}""").forEach { body ->
+            assertThat(ResponseHandler.handleList(HttpRawResponse(200, body, emptyMap()), TestModel::class.java).data).isEmpty()
+        }
     }
 
     @Test

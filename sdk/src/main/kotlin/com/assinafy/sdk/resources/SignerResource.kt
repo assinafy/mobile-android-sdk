@@ -13,6 +13,7 @@ import com.assinafy.sdk.oauth.OAuthScope
 import com.assinafy.sdk.request.CreateSignerRequest
 import com.assinafy.sdk.request.ListParams
 import com.assinafy.sdk.request.UpdateSignerRequest
+import com.assinafy.sdk.util.ApiValidator
 import com.assinafy.sdk.util.requireValidEmail
 
 private val DUPLICATE_STATUS_CODES = setOf(400, 409)
@@ -78,7 +79,8 @@ class SignerResource internal constructor(
     ): Signer {
         val fullName = requireId(request.fullName, "Signer full name")
         val normalizedEmail = request.email?.let { requireValidEmail(it) }
-        val normalizedRequest = request.copy(fullName = fullName, email = normalizedEmail)
+        ApiValidator.requireIdempotencyKey(request.idempotencyKey)
+        val body = toJson(normalise(request.copy(fullName = fullName, email = normalizedEmail)))
         val id = accountId(accountId)
         var lookupEmail = normalizedEmail
         if (normalizedEmail != null) {
@@ -93,7 +95,7 @@ class SignerResource internal constructor(
         logger.info("Creating signer", mapOf("hasEmail" to (normalizedEmail != null)))
         return try {
             call("Failed to create signer", Signer::class.java) {
-                http.post("/accounts/${pathSegment(id)}/signers", toJson(normalise(normalizedRequest)))
+                http.postIdempotent("/accounts/${pathSegment(id)}/signers", body, request.idempotencyKey)
             }
         } catch (e: ApiException) {
             // The API rejects a duplicate email with 400 (and historically 409). If we lost a race
@@ -151,7 +153,7 @@ class SignerResource internal constructor(
     /**
      * Lists signers (`GET /accounts/{accountId}/signers`).
      *
-     * Request body: none. Query: `search`, `page`, `per-page`. Response `data` is an array of the
+     * Request body: none. Query: `search`, `sort`, `page`, `per-page`. Response `data` is an array of the
      * signer payload documented by [get], and `X-Pagination-*` headers are exposed through
      * [PaginatedResult.meta].
      *
@@ -175,7 +177,7 @@ class SignerResource internal constructor(
      * ]
      * ```
      *
-     * @param params Search and pagination values; unsupported common filters are ignored.
+     * @param params Search, pagination and `sort` by `full_name` (default) or `updated_at`, with `-` for descending; other filters are not sent.
      * @param accountId Account override; otherwise the client's default account is used.
      * @return Matching signer records and optional pagination-header metadata.
      */
@@ -184,11 +186,7 @@ class SignerResource internal constructor(
         accountId: String? = null,
     ): PaginatedResult<Signer> {
         val id = accountId(accountId)
-        val query = buildMap<String, Any> {
-            params.search?.let { put("search", it) }
-            params.page?.let { put("page", it) }
-            params.perPage?.let { put("per-page", it) }
-        }
+        val query = ListParams(params.page, params.perPage, params.search, params.sort).toQueryMap()
         return callList("Failed to list signers", Signer::class.java) {
             http.get("/accounts/${pathSegment(id)}/signers", query)
         }
@@ -198,6 +196,9 @@ class SignerResource internal constructor(
      * Updates a signer (`PUT /accounts/{accountId}/signers/{signerId}`). The service rejects
      * changes while verification is in progress. Changing an unverified email or WhatsApp number
      * rotates its access/verification codes, so resend the notification before continuing.
+     * Links that open the document without a code (certificate and identity verification) keep working
+     * unless `cancelPreviousLinks` is true. It needs a replacement contact, sends nothing, and leaves
+     * links of signers who already signed unchanged.
      *
      * Request body carries only the supplied fields, e.g.
      * `{"full_name":"John Dove","email":"john@example.com","whatsapp_phone_number":"+5548999990000","government_id":"39053344705"}`.
@@ -212,7 +213,8 @@ class SignerResource internal constructor(
      *   "full_name": "Example",
      *   "email": "person@example.com",
      *   "whatsapp_phone_number": "+15555550100",
-     *   "government_id": "government-id-placeholder"
+     *   "government_id": "government-id-placeholder",
+     *   "cancel_previous_links": false
      * }
      * ```
      *
@@ -248,8 +250,12 @@ class SignerResource internal constructor(
             fullName = request.fullName?.let { requireId(it, "Signer full name") },
             email = request.email?.trim()?.let { if (it.isEmpty()) it else requireValidEmail(it) },
         )
-        val body = normaliseUpdate(normalizedRequest)
-        if (body.isEmpty()) throw ValidationException("At least one signer field must be supplied")
+        val fields = normaliseUpdate(normalizedRequest)
+        if (fields.isEmpty()) throw ValidationException("At least one signer field must be supplied")
+        if (request.cancelPreviousLinks == true && (fields["email"] == "" || fields["whatsapp_phone_number"] == "")) {
+            throw ValidationException("Previous links can only be cancelled when replacing a contact, not clearing it")
+        }
+        val body = fields + mapOf("cancel_previous_links" to request.cancelPreviousLinks)
         return call("Failed to update signer", Signer::class.java) {
             http.put(
                 "/accounts/${pathSegment(id)}/signers/${pathSegment(sid)}",
@@ -345,7 +351,8 @@ class SignerResource internal constructor(
      * or bearer token. The signer must belong to the credential's workspace. For the signer's own
      * view with an access code, use [SignerDocumentResource.list].
      *
-     * Wire operation: `GET /v1/signers/{signerId}/documents` with query `page`, `per-page`.
+     * Wire operation: `GET /v1/signers/{signerId}/documents` with query `status`, `method`, `envelope_id`,
+     * `search`, `tags`, `sort`, `page`, `per-page`.
      *
      * Request body: none.
      *
@@ -378,7 +385,7 @@ class SignerResource internal constructor(
      * ```
      *
      * @param signerId Signer ID placed in the URL path.
-     * @param params Pagination; only `page` and `perPage` are sent.
+     * @param params Document filters, sort by `name` or `updated_at`, and pagination.
      * @return The signer's documents and optional pagination metadata.
      * @throws ValidationException if [signerId] is blank.
      */
@@ -388,7 +395,7 @@ class SignerResource internal constructor(
     ): PaginatedResult<DocumentDetails> {
         val sid = requireId(signerId, "Signer ID")
         return callList("Failed to list signer documents", DocumentDetails::class.java) {
-            http.get("/signers/${pathSegment(sid)}/documents", mapOf("page" to params.page, "per-page" to params.perPage))
+            http.get("/signers/${pathSegment(sid)}/documents", params.toQueryMap())
         }
     }
 
@@ -436,11 +443,36 @@ class SignerResource internal constructor(
     suspend fun searchDocumentsAsWorkspace(
         signerId: String,
         search: String? = null,
-    ): PaginatedResult<DocumentDetails> {
+    ): PaginatedResult<DocumentDetails> =
+        searchDocumentsAsWorkspace(signerId, ListParams(search = search?.trim()?.takeIf { it.isNotEmpty() }))
+
+    /**
+     * Searches a workspace signer's documents with every documented filter: `status`, `method`,
+     * `envelope_id`, `search`, `tags`, `sort`, `page` and `per-page`. The credential is the workspace
+     * API key or bearer token.
+     *
+     * Wire operation: `GET /v1/signers/{signerId}/documents/search`.
+     *
+     * Request body: none.
+     *
+     * Response 200 `data` payload, with `X-Pagination-*` headers exposed through [PaginatedResult.meta]:
+     * ```json
+     * [{"resource":"document","team_id":null,"id":"doc-1","account_id":"account-1","template_id":null,
+     *   "name":"Agreement.pdf","status":"pending_signature","artifacts":{},"is_closed":false,
+     *   "signing_url":null,"decline_reason":null,"declined_by":null,"tags":[],"assignment":null,"pages":[],
+     *   "created_at":"2026-01-01T00:00:00Z","updated_at":"2026-01-01T00:00:00Z",
+     *   "verification_code":null,"verification_url":null}]
+     * ```
+     *
+     * @param signerId Signer ID placed in the URL path.
+     * @param params Document filters, sort and pagination.
+     * @return Matching documents and optional pagination metadata.
+     * @throws ValidationException if [signerId] is blank.
+     */
+    suspend fun searchDocumentsAsWorkspace(signerId: String, params: ListParams): PaginatedResult<DocumentDetails> {
         val sid = requireId(signerId, "Signer ID")
-        val term = search?.trim()?.takeIf { it.isNotEmpty() }
         return callList("Failed to search signer documents", DocumentDetails::class.java) {
-            http.get("/signers/${pathSegment(sid)}/documents/search", mapOf("search" to term))
+            http.get("/signers/${pathSegment(sid)}/documents/search", params.toQueryMap())
         }
     }
 

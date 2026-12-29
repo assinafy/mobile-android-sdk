@@ -143,6 +143,19 @@ internal object ApiValidator {
             )
         }
     }
+
+    /** Hiding the count needs hidden signers, and certificate signers share one signed file. */
+    fun requireSignerPrivacy(
+        hideSigners: Boolean?,
+        hideSignerCount: Boolean?,
+        verificationMethods: List<String?> = emptyList(),
+    ) {
+        if (hideSignerCount == true && hideSigners != true) throw ValidationException("Hiding the signer count requires hidden signers")
+        if (hideSigners == true && VerificationMethod.DIGITAL_CERTIFICATE in verificationMethods) {
+            throw ValidationException("Hidden signers do not support DigitalCertificate verification")
+        }
+    }
+
     fun requireCreditCeiling(value: java.math.BigDecimal?) {
         if (value != null && value.signum() < 0) throw ValidationException("Credit ceiling must not be negative")
     }

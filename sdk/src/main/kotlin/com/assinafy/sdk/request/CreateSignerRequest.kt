@@ -22,4 +22,8 @@ data class CreateSignerRequest(
     @Deprecated("Not part of the current create-signer schema; retained for older deployments")
     @SerializedName("metadata") val metadata: Map<String, Any>? = null,
     @SerializedName("government_id") val governmentId: String? = null,
-)
+) {
+    /** Optional unique key, sent as the `Idempotency-Key` header and never in the body. Reapply after data-class copy. */
+    @Transient
+    var idempotencyKey: String? = null
+}

@@ -59,6 +59,12 @@ class OAuthException(
         /** A scope the application is not registered for, or an empty scope. */
         const val INVALID_SCOPE = "invalid_scope"
 
+        /** The access token is invalid or expired: refresh it, or connect again. */
+        const val INVALID_TOKEN = "invalid_token"
+
+        /** The access token lacks the scope this endpoint needs: connect again requesting it. */
+        const val INSUFFICIENT_SCOPE = "insufficient_scope"
+
         /** A successful HTTP response contained a malformed or incomplete OAuth payload. */
         const val INVALID_RESPONSE = "invalid_response"
     }

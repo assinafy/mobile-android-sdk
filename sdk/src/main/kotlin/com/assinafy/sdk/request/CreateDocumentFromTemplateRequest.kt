@@ -7,12 +7,28 @@ import java.math.BigDecimal
  * A value assigned to one editor field while creating a document from a template.
  *
  * @property fieldId Template editor-field identifier.
- * @property value Replacement value rendered into the document.
+ * @property value Nonempty text rendered into the document. It is sent as [jsonValue], which the
+ * Number constructor and [ticked] set for number and checkbox fields.
  */
 data class TemplateEditorField(
     @SerializedName("field_id") val fieldId: String,
-    @SerializedName("value") val value: String,
-)
+    @Transient val value: String,
+) {
+    /** JSON `value` that is sent: text, a number, or `true`. Reapply after data-class copy. */
+    @SerializedName("value")
+    var jsonValue: Any = value
+
+    /** Fills a number field with a JSON number. */
+    constructor(fieldId: String, number: Number) : this(fieldId, number.toString()) {
+        jsonValue = number
+    }
+
+    /** Factories for values without a text form. */
+    companion object {
+        /** Ticks a checkbox field with JSON `true`, the only boolean the API accepts here. */
+        fun ticked(fieldId: String): TemplateEditorField = TemplateEditorField(fieldId, "true").apply { jsonValue = true }
+    }
+}
 
 /**
  * Document and assignment values used when instantiating a template.
@@ -40,9 +56,21 @@ data class CreateDocumentFromTemplateRequest(
     @SerializedName("require_signature_image")
     var requireSignatureImage: Boolean? = null
 
+    /** Hide the signers from each other on paid plans. Certificate signers are not supported. Reapply after data-class copy. */
+    @SerializedName("hide_signers")
+    var hideSigners: Boolean? = null
+
+    /** Also hide how many signers there are. Requires [hideSigners]. Reapply after data-class copy. */
+    @SerializedName("hide_signer_count")
+    var hideSignerCount: Boolean? = null
+
     @SerializedName("team_id")
     internal var teamId: String? = null
 
     internal fun withSigners(signers: List<TemplateSigner>) =
-        copy(signers = signers).also { it.requireSignatureImage = requireSignatureImage }
+        copy(signers = signers).also {
+            it.requireSignatureImage = requireSignatureImage
+            it.hideSigners = hideSigners
+            it.hideSignerCount = hideSignerCount
+        }
 }

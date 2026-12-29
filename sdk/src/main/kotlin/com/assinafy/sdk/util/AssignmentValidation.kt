@@ -22,20 +22,25 @@ internal object AssignmentValidation {
         if (method != AssignmentMethod.VIRTUAL && method != AssignmentMethod.COLLECT) {
             throw ValidationException("Assignment method must be virtual or collect")
         }
-        if (request.signers.isEmpty() && (estimate || method == AssignmentMethod.VIRTUAL)) {
+        val hasApprovers = !request.approvers.isNullOrEmpty()
+        if (request.signers.isEmpty() && (estimate || hasApprovers || method == AssignmentMethod.VIRTUAL)) {
             throw ValidationException("At least one signer is required")
+        }
+        if (estimate && hasApprovers && request.signers.all { it.id == null }) {
+            throw ValidationException("Pricing approvers requires a signer ID")
         }
         val signers = request.signers.map { signer ->
             ApiValidator.requireCapacity(signer.signAs)
             ApiValidator.requireValidSignerChannels(signer.verificationMethod, signer.notificationMethods)
             ApiValidator.requireEmbeddedMethod(signer.embedded, signer.verificationMethod)
-            if (estimate && signer.id == null && request.approvers.isNullOrEmpty()) {
+            if (estimate && signer.id == null) {
                 signer
             } else {
                 signer.copy(id = ApiValidator.requireNonBlank(signer.id, "Signer ID"))
             }
         }
         ApiValidator.requireDigitalCertificateVirtualAssignment(method, signers.map(SignerReference::verificationMethod))
+        ApiValidator.requireSignerPrivacy(request.hideSigners, request.hideSignerCount, signers.map(SignerReference::verificationMethod))
         val entries = request.entries?.map { entry ->
             entry.copy(
                 pageId = ApiValidator.requireNonBlank(entry.pageId, "Assignment page ID"),
@@ -45,7 +50,10 @@ internal object AssignmentValidation {
         val fields = entries.orEmpty().flatMap { it.fields }
         val owners = fields.map { it.signerId }.toSet()
         val collect = method == AssignmentMethod.COLLECT
-        if (collect && fields.isEmpty()) throw ValidationException("At least one field-placement entry is required for a collect assignment")
+        if (collect && !estimate) {
+            if (fields.isEmpty()) throw ValidationException("At least one field-placement entry is required for a collect assignment")
+            if (fields.any { it.displaySettings == null }) throw ValidationException("Collect fields require display settings")
+        }
         val byId = signers.groupBy { it.id?.lowercase() }.filterKeys { it != null }
         for (group in byId.values) {
             if (group.size > 1) validateCapacities(group, if (collect) fields else emptyList())
@@ -73,6 +81,8 @@ internal object AssignmentValidation {
             entries?.let { put("entries", it) }
             approvers?.let { put("approvers", it) }
             request.allowHandoff?.let { put("allow_handoff", it) }
+            request.hideSigners?.let { put("hide_signers", it) }
+            request.hideSignerCount?.let { put("hide_signer_count", it) }
             if (!estimate) {
                 request.maxTotalCredits?.let { put("max_total_credits", it) }
                 request.message?.let { put("message", it) }
@@ -117,6 +127,9 @@ internal object AssignmentValidation {
 
     private fun normaliseField(field: AssignmentFieldPlacement): AssignmentFieldPlacement {
         ApiValidator.requireCapacity(field.signAs)
+        field.fieldName?.let {
+            if (it.codePointCount(0, it.length) > 255) throw ValidationException("Field name must not exceed 255 characters")
+        }
         field.displaySettings?.let { settings ->
             if (listOf(settings.left, settings.top, settings.width, settings.height, settings.fontSize).any { !it.isFinite() } ||
                 settings.left < 0 ||
@@ -131,6 +144,10 @@ internal object AssignmentValidation {
         return field.copy(
             signerId = ApiValidator.requireNonBlank(field.signerId, "Assignment field signer ID"),
             fieldId = ApiValidator.requireNonBlank(field.fieldId, "Assignment field ID"),
-        ).also { it.signAs = field.signAs }
+        ).also {
+            it.signAs = field.signAs
+            it.fieldName = field.fieldName
+            it.fieldRequired = field.fieldRequired
+        }
     }
 }

@@ -171,7 +171,7 @@ internal object ResponseHandler {
     private fun JsonObject.toPlainMap(): Map<String, Any> = GSON.fromJson(this, object : TypeToken<Map<String, Any>>() {}.type)
 
     private fun <T> parseListData(body: String?, elementType: Class<T>, headers: Map<String, String>): List<T> {
-        if (body.isNullOrBlank()) return emptyList()
+        if (body.isNullOrBlank()) throw AssinafyException("Empty response body where a list was expected")
         return try {
             val root = JsonParser.parseString(body)
             val envelope = parseEnvelopeOrNull(root)
@@ -194,7 +194,8 @@ internal object ResponseHandler {
     }
 
     private fun <T> extractArray(element: JsonElement?, elementType: Class<T>): List<T> {
-        if (element == null || element.isJsonNull) return emptyList()
+        if (element == null) throw AssinafyException("Malformed list response: data is missing")
+        if (element.isJsonNull) return emptyList()
         if (element is JsonArray) {
             return element.map { GSON.fromJson(it, elementType) }
         }

@@ -8,8 +8,8 @@ import com.google.gson.annotations.SerializedName
  * @property resource API resource discriminator.
  * @property id Stable account identifier.
  * @property name Account display name.
- * @property primaryColor Legacy six-digit primary branding color.
- * @property secondaryColor Legacy six-digit secondary branding color.
+ * @property primaryColor Primary branding color as six hexadecimal characters without `#`.
+ * @property secondaryColor Secondary branding color as six hexadecimal characters without `#`.
  * @property notificationSenderType Sender identity used for account notifications.
  * @property isDeleteAllowed Whether the authenticated user may delete the account when included.
  * @property roles Authenticated user's roles when included by the endpoint projection.
@@ -67,7 +67,7 @@ data class WorkspaceLimits(
  * @property digitalCertificate ICP-Brasil certificate signing.
  * @property identityDocumentFaceMatch ID document and face verification.
  * @property whatsappNotification WhatsApp invitations and OTP verification.
- * @property verificationBypass Workspace bypass entitlement, independent of the public method catalog.
+ * @property verificationBypass Workspace bypass entitlement; false when the API omits it.
  * @property embed Embedded signing and origin management.
  */
 data class SigningFeatures(

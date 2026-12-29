@@ -85,6 +85,18 @@ class MockApiHttpClient(
         return nextResponse()
     }
 
+    override suspend fun postDocumentIdempotent(
+        path: String,
+        fileName: String,
+        fileData: ByteArray,
+        contentType: String,
+        teamId: String?,
+        idempotencyKey: String,
+    ): HttpRawResponse {
+        calls.add(Call("POST_DOCUMENT", path, body = teamId, idempotencyKey = idempotencyKey))
+        return nextResponse()
+    }
+
     override suspend fun put(path: String, jsonBody: String?): HttpRawResponse {
         calls.add(Call("PUT", path, body = jsonBody))
         return nextResponse()

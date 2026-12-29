@@ -76,7 +76,7 @@ class LiveIntegrationTest {
             credentialsSupplied,
             "Set ASSINAFY_API_KEY and ASSINAFY_ACCOUNT_ID to run live integration tests",
         )
-        Thread.sleep(2_000) // Pace scenarios within the shared sandbox's per-minute request limit.
+        Thread.sleep(2_000) // Pace scenarios within the host's per-minute request limit.
     }
 
     private fun client(): AssinafyClient = AssinafyClient.create(
@@ -842,7 +842,7 @@ class LiveIntegrationTest {
     }
 
     @Test
-    fun `verification method estimates expose sandbox feature gates`() = runBlocking<Unit> {
+    fun `verification method estimates expose plan feature gates`() = runBlocking<Unit> {
         requireWrites()
         val sdk = client()
         val name = "sdk-live-pricing-${UUID.randomUUID()}.pdf"

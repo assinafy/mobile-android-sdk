@@ -25,6 +25,14 @@ data class CreateEnvelopeRequest(
     @SerializedName("require_signature_image")
     var requireSignatureImage: Boolean? = null
 
+    /** Hide the signers from each other on every document, including later additions, on paid plans. Certificate signers are not supported. Reapply after data-class copy. */
+    @SerializedName("hide_signers")
+    var hideSigners: Boolean? = null
+
+    /** Also hide how many signers there are. Requires [hideSigners]. Reapply after data-class copy. */
+    @SerializedName("hide_signer_count")
+    var hideSignerCount: Boolean? = null
+
     /** Allow eligible verified signers to transfer once on paid plans. Reapply after data-class copy. */
     @SerializedName("allow_handoff")
     var allowHandoff: Boolean? = null

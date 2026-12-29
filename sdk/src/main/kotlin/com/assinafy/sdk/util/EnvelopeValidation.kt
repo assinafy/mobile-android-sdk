@@ -30,6 +30,7 @@ internal object EnvelopeValidation {
         val ids = ApiValidator.distinctIds(request.signers.map { ApiValidator.requireNonBlank(it.id, "Signer ID") }, "Signer ID")
         ApiValidator.distinctIds(request.documents.map { it.id }, "Document ID")
         if (request.signers.any { it.step != null }) throw ValidationException("Envelope signers cannot have signing steps")
+        ApiValidator.requireSignerPrivacy(request.hideSigners, request.hideSignerCount, request.signers.map { it.verificationMethod })
         val signers = request.signers.map { it.copy(id = it.id?.trim()) }
         val usedIds =
             request.documents
@@ -47,6 +48,8 @@ internal object EnvelopeValidation {
             "reminder" to request.reminder,
             "allow_handoff" to request.allowHandoff,
             "require_signature_image" to request.requireSignatureImage,
+            "hide_signers" to request.hideSigners,
+            "hide_signer_count" to request.hideSignerCount,
             "signers" to signers,
             "documents" to request.documents.map { documentBody(it, signers) },
             "max_total_credits" to request.maxTotalCredits,
@@ -66,7 +69,6 @@ internal object EnvelopeValidation {
         if (method == AssignmentMethod.COLLECT) {
             document.entries.orEmpty().flatMap { it.fields }.forEach { field ->
                 if (field.signerId.trim() !in ids) throw ValidationException("Envelope fields must belong to document signers")
-                if (field.displaySettings == null) throw ValidationException("Envelope collect fields require display settings")
             }
         }
         return mapOf(

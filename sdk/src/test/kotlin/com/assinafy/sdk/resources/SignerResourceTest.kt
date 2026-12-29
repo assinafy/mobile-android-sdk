@@ -402,6 +402,21 @@ class SignerResourceTest {
     }
 
     @Test
+    fun `update cancels previous links only when a contact is replaced`() = runTest {
+        val mock = MockApiHttpClient(defaultResponse = HttpRawResponse(200, """{"status":200,"data":$signerJson}""", emptyMap()))
+        val resource = SignerResource(mock, "acc")
+
+        resource.update("s1", UpdateSignerRequest(email = "new@example.com").apply { cancelPreviousLinks = true })
+
+        assertThat(mock.lastCall().body).isEqualTo("""{"email":"new@example.com","cancel_previous_links":true}""")
+        listOf(UpdateSignerRequest(), UpdateSignerRequest(email = ""), UpdateSignerRequest(whatsappPhoneNumber = " ")).forEach { request ->
+            request.cancelPreviousLinks = true
+            assertThatThrownBy { runBlocking { resource.update("s1", request) } }.isInstanceOf(ValidationException::class.java)
+        }
+        assertThat(mock.calls).hasSize(1)
+    }
+
+    @Test
     fun `update maps the legacy cpf onto government_id unchanged`() = runTest {
         val mock = MockApiHttpClient(defaultResponse = HttpRawResponse(200, """{"status":200,"data":$signerJson}""", emptyMap()))
 
@@ -416,11 +431,11 @@ class SignerResourceTest {
         val public = MockApiHttpClient()
         val resource = SignerResource(authenticated, "acc", publicHttp = public)
 
-        resource.listDocumentsAsWorkspace("s 1", ListParams(page = 2, perPage = 10, search = "ignored"))
+        resource.listDocumentsAsWorkspace("s 1", ListParams(page = 2, perPage = 10, search = "contract", tags = listOf("t1")))
         assertThat(authenticated.lastCall().method).isEqualTo("GET")
         assertThat(authenticated.lastCall().path).isEqualTo("/signers/s%201/documents")
         assertThat(authenticated.lastCall().queryParams.filterValues { it != null })
-            .isEqualTo(mapOf("page" to 2, "per-page" to 10))
+            .isEqualTo(mapOf("page" to 2, "per-page" to 10, "search" to "contract", "tags" to "t1"))
 
         resource.searchDocumentsAsWorkspace("s1", " contract ")
         assertThat(authenticated.lastCall().path).isEqualTo("/signers/s1/documents/search")

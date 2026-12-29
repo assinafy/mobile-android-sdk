@@ -24,6 +24,7 @@ import com.assinafy.sdk.request.CreateWorkspaceRequest
 import com.assinafy.sdk.request.ListParams
 import com.assinafy.sdk.request.UpdateAccountIdentityRequest
 import com.assinafy.sdk.request.UpdateWorkspaceRequest
+import com.assinafy.sdk.util.ApiValidator
 import com.assinafy.sdk.util.requireValidEmail
 
 /**
@@ -160,6 +161,8 @@ class WorkspaceResource internal constructor(
      * ```json
      * {
      *   "name": "Example",
+     *   "primary_color": "2072b9",
+     *   "secondary_color": "ffffff",
      *   "notification_sender_type": "User"
      * }
      * ```
@@ -180,7 +183,7 @@ class WorkspaceResource internal constructor(
      * }
      * ```
      *
-     * @param request Name, sender identity, and optional legacy branding colors.
+     * @param request Name, sender identity, and optional branding colors.
      * @return Complete created account.
      * @throws ValidationException for a blank name, unsupported sender type, or invalid color.
      */
@@ -189,20 +192,17 @@ class WorkspaceResource internal constructor(
             throw ValidationException("Workspace name is required")
         }
         validateSenderType(request.notificationSenderType)
-        @Suppress("DEPRECATION")
         validateColor(request.primaryColor, "Primary color")
-        @Suppress("DEPRECATION")
         validateColor(request.secondaryColor, "Secondary color")
+        ApiValidator.requireIdempotencyKey(request.idempotencyKey)
         val body = buildMap<String, Any> {
             put("name", request.name.trim())
             request.notificationSenderType?.let { put("notification_sender_type", it) }
-            @Suppress("DEPRECATION")
             request.primaryColor?.let { put("primary_color", it) }
-            @Suppress("DEPRECATION")
             request.secondaryColor?.let { put("secondary_color", it) }
         }
         return call("Failed to create workspace", Workspace::class.java) {
-            http.post("/accounts", toJson(body))
+            http.postIdempotent("/accounts", toJson(body), request.idempotencyKey)
         }
     }
 
@@ -327,6 +327,8 @@ class WorkspaceResource internal constructor(
      * ```json
      * {
      *   "name": "Example",
+     *   "primary_color": "2072b9",
+     *   "secondary_color": null,
      *   "require_mfa": false,
      *   "notification_sender_type": "User"
      * }
@@ -359,22 +361,23 @@ class WorkspaceResource internal constructor(
             throw ValidationException("Workspace name is required")
         }
         validateSenderType(request.notificationSenderType)
-        @Suppress("DEPRECATION")
         validateColor(request.primaryColor, "Primary color")
-        @Suppress("DEPRECATION")
         validateColor(request.secondaryColor, "Secondary color")
-        val body = buildMap<String, Any> {
+        if (request.clearPrimaryColor && request.primaryColor != null || request.clearSecondaryColor && request.secondaryColor != null) {
+            throw ValidationException("Set a color or clear it, not both")
+        }
+        val body = buildMap<String, Any?> {
             request.name?.let { put("name", it.trim()) }
             request.requireMfa?.let { put("require_mfa", it) }
             request.notificationSenderType?.let { put("notification_sender_type", it) }
-            @Suppress("DEPRECATION")
             request.primaryColor?.let { put("primary_color", it) }
-            @Suppress("DEPRECATION")
             request.secondaryColor?.let { put("secondary_color", it) }
+            if (request.clearPrimaryColor) put("primary_color", null)
+            if (request.clearSecondaryColor) put("secondary_color", null)
         }
         if (body.isEmpty()) throw ValidationException("At least one workspace field is required")
         return call("Failed to update workspace", Workspace::class.java) {
-            http.put("/accounts/${pathSegment(id)}", toJson(body))
+            http.put("/accounts/${pathSegment(id)}", toJsonAllowNulls(body))
         }
     }
 
@@ -544,10 +547,8 @@ class WorkspaceResource internal constructor(
      *     "signature_requests": 1,
      *     "signature_requests_notification_email": 1,
      *     "signature_requests_notification_whatsapp": 0,
-     *     "signature_requests_notification_bypass": 0,
      *     "signature_requests_verification_email": 1,
      *     "signature_requests_verification_whatsapp": 0,
-     *     "signature_requests_verification_bypass": 0,
      *     "signature_requests_verification_digital_certificate": 0,
      *     "signature_requests_viewed": 1,
      *     "signature_requests_completed": 1,

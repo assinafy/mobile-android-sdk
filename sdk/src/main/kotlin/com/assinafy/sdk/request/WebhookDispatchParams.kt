@@ -11,7 +11,7 @@ import com.assinafy.sdk.exceptions.ValidationException
  * @property from Inclusive minimum Unix timestamp.
  * @property to Inclusive maximum Unix timestamp.
  * @property page One-based results page.
- * @property perPage Records per page from 1 through 100, sent as `per-page`.
+ * @property perPage Records per page from 1 through 100, sent as `per-page`; the API returns at most 50.
  */
 data class WebhookDispatchParams(
     val endpointId: String? = null,
@@ -22,6 +22,9 @@ data class WebhookDispatchParams(
     val page: Int? = null,
     val perPage: Int? = null,
 ) {
+    /** `created_at` or `delivered`, ascending; prefix with `-` for descending. Reapply after data-class copy. */
+    var sort: String? = null
+
     internal fun toQueryMap(): Map<String, Any?> {
         if (from != null && from < 0 || to != null && to < 0 || from != null && to != null && from > to) {
             throw ValidationException("Invalid webhook dispatch timestamp range")
@@ -36,6 +39,7 @@ data class WebhookDispatchParams(
             delivered?.let { put("delivered", it) }
             from?.let { put("from", it) }
             to?.let { put("to", it) }
+            sort?.trim()?.takeIf(String::isNotEmpty)?.let { put("sort", it) }
             page?.let { put("page", it) }
             perPage?.let { put("per-page", it) }
         }

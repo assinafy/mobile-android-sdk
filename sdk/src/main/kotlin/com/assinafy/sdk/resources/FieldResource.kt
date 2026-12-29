@@ -11,6 +11,7 @@ import com.assinafy.sdk.models.FieldValidationResult
 import com.assinafy.sdk.request.CreateFieldRequest
 import com.assinafy.sdk.request.FieldValidationEntry
 import com.assinafy.sdk.request.UpdateFieldRequest
+import com.assinafy.sdk.util.ApiValidator
 
 /**
  * Account-scoped field definitions and value validation, plus the global field-type catalogue.
@@ -43,7 +44,8 @@ class FieldResource internal constructor(
      *   "choices": ["Monthly", "Annual"],
      *   "display": "radio",
      *   "regex": null,
-     *   "is_required": true
+     *   "is_required": true,
+     *   "is_active": true
      * }
      * ```
      *
@@ -76,10 +78,12 @@ class FieldResource internal constructor(
         accountId: String? = null,
     ): FieldDefinition {
         val id = accountId(accountId)
+        ApiValidator.requireIdempotencyKey(request.idempotencyKey)
         val normalized = request.copy(
             name = requireId(request.name, "Field name"),
             type = requireId(request.type, "Field type"),
         ).apply {
+            isActive = request.isActive
             if (type == ChoiceField.TYPE) {
                 choices = request.choices?.toList() ?: throw ValidationException("A choice field requires options")
                 display = request.display
@@ -87,7 +91,7 @@ class FieldResource internal constructor(
             }
         }
         return call("Failed to create field definition", FieldDefinition::class.java) {
-            http.post("/accounts/${pathSegment(id)}/fields", toJson(normalized))
+            http.postIdempotent("/accounts/${pathSegment(id)}/fields", toJson(normalized), request.idempotencyKey)
         }
     }
 
@@ -200,6 +204,8 @@ class FieldResource internal constructor(
      *   "choices": ["Monthly", "Annual"],
      *   "display": "radio",
      *   "regex": null,
+     *   "type": "choice",
+     *   "is_required": true,
      *   "is_active": true
      * }
      * ```
@@ -252,6 +258,8 @@ class FieldResource internal constructor(
             choices?.let { put("choices", it) }
             display?.let { put("display", it) }
             request.isActive?.let { put("is_active", it) }
+            request.type?.let { put("type", requireId(it, "Field type")) }
+            request.isRequired?.let { put("is_required", it) }
         }
         if (body.isEmpty()) throw ValidationException("At least one field change is required")
         return call("Failed to update field definition", FieldDefinition::class.java) {

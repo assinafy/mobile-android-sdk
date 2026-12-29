@@ -40,6 +40,20 @@ data class AssignmentFieldPlacement(
     /** Signing capacity from [com.assinafy.sdk.SignerCapacity]. Reapply after data-class copy. */
     @SerializedName("sign_as")
     var signAs: String? = null
+
+    /**
+     * Name shown for this field on this document, up to 255 characters. Null keeps the definition's name.
+     * Signature, initials and signature-date fields ignore it. Reapply after data-class copy.
+     */
+    @SerializedName("field_name")
+    var fieldName: String? = null
+
+    /**
+     * Whether this document needs the field's value. Null keeps the definition's setting.
+     * Signature, initials and signature-date fields are always required. Reapply after data-class copy.
+     */
+    @SerializedName("field_required")
+    var fieldRequired: Boolean? = null
 }
 
 /**
@@ -91,6 +105,14 @@ data class CreateAssignmentRequest(
     /** Require a stored signature image for virtual signing. Certificate signers are exempt. Reapply after data-class copy. */
     @SerializedName("require_signature_image")
     var requireSignatureImage: Boolean? = null
+
+    /** Hide the signers from each other on paid plans. Certificate signers are not supported. Reapply after data-class copy. */
+    @SerializedName("hide_signers")
+    var hideSigners: Boolean? = null
+
+    /** Also hide how many signers there are. Requires [hideSigners]. Reapply after data-class copy. */
+    @SerializedName("hide_signer_count")
+    var hideSignerCount: Boolean? = null
 
     /** Whether every signer must scroll to the end before signing. Reapply after data-class copy. */
     @SerializedName("require_scroll_to_end")

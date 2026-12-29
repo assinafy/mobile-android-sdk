@@ -62,6 +62,22 @@ data class AuthenticatedAccount(
     /** Whether members must enable MFA for first-party logins. */
     @SerializedName("require_mfa")
     val requireMfa: Boolean? = null
+
+    /** API resource discriminator. */
+    @SerializedName("resource")
+    val resource: String? = null
+
+    /** Primary branding color as six hexadecimal characters without `#`. */
+    @SerializedName("primary_color")
+    val primaryColor: String? = null
+
+    /** Secondary branding color as six hexadecimal characters without `#`. */
+    @SerializedName("secondary_color")
+    val secondaryColor: String? = null
+
+    /** Sender identity shown to signers, from [com.assinafy.sdk.NotificationSenderType]. */
+    @SerializedName("notification_sender_type")
+    val notificationSenderType: String? = null
 }
 
 /**
@@ -100,4 +116,16 @@ data class ApiKeyResponse(
  */
 data class AuthenticationEmailResponse(
     @SerializedName("email") val email: String,
-)
+) {
+    /**
+     * Replacement login token, returned only by a password change made with a login token. The change
+     * ends every login session, so build a new client with this token and discard the previous one.
+     * Null for an API key, a connected app, and the password-reset operations.
+     */
+    @SerializedName("access_token")
+    val accessToken: String? = null
+
+    /** Returns a diagnostic representation with the access token redacted. */
+    override fun toString(): String =
+        "AuthenticationEmailResponse(email=$email, accessToken=${if (accessToken == null) "null" else "***"})"
+}

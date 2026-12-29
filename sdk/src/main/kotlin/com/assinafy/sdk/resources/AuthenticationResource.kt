@@ -143,14 +143,14 @@ class AuthenticationResource internal constructor(
      * }
      * ```
      *
-     * @param request Email, new password, and optional emailed reset token.
+     * @param request Email, new password, and emailed reset token.
      * @return The email address whose password was reset.
-     * @throws ValidationException when the email is invalid, the new password is blank, or a supplied token is blank.
+     * @throws ValidationException when the email is invalid or the new password or reset token is blank.
      */
     suspend fun resetPassword(request: ResetPasswordRequest): AuthenticationEmailResponse {
         val normalized = request.copy(email = requireValidEmail(request.email))
         requireSecret(normalized.newPassword, "New password")
-        normalized.token?.let { requireSecret(it, "Reset token") }
+        requireSecret(normalized.token.orEmpty(), "Reset token")
         return call("Failed to reset password", AuthenticationEmailResponse::class.java) {
             publicHttp.put("/authentication/reset-password", toJson(normalized))
         }
@@ -161,7 +161,12 @@ class AuthenticationResource internal constructor(
      *
      * Request body:
      * `{"email":"user@example.com","password":"old-secret","new_password":"new-secret"}`.
-     * Response `data`: `{"email":"user@example.com"}`.
+     * Response `data`: `{"email":"user@example.com","access_token":"<redacted-value>"}`.
+     *
+     * The change can end every login session of the user. When the request used a login token, the
+     * response then carries a replacement in [AuthenticationEmailResponse.accessToken]: store it and
+     * build a new client with it. With an API key or a connected app the token is null and that
+     * credential keeps working.
      *
      * Wire operation: `PUT /v1/authentication/change-password`.
      *
@@ -177,12 +182,13 @@ class AuthenticationResource internal constructor(
      * Response 200 `data` payload (inside `{status,message,data}`); optional members depend on document state and permissions:
      * ```json
      * {
-     *   "email": "person@example.com"
+     *   "email": "person@example.com",
+     *   "access_token": "<redacted-value>"
      * }
      * ```
      *
      * @param request Email, current password, and replacement password.
-     * @return The email address whose password was changed.
+     * @return The email address and, for a login-token request, the replacement token when the API issues one.
      * @throws ValidationException when the email is invalid or either password is blank.
      */
     suspend fun changePassword(request: ChangePasswordRequest): AuthenticationEmailResponse {

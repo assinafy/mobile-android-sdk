@@ -17,6 +17,7 @@ import com.assinafy.sdk.request.AssignmentFieldPlacement
 import com.assinafy.sdk.request.CreateAssignmentRequest
 import com.assinafy.sdk.request.CreateDocumentFromTemplateRequest
 import com.assinafy.sdk.request.CreateEnvelopeRequest
+import com.assinafy.sdk.request.DisplaySettings
 import com.assinafy.sdk.request.EnvelopeDocumentRequest
 import com.assinafy.sdk.request.HandoffRequest
 import com.assinafy.sdk.request.ReplaceSignerRequest
@@ -49,6 +50,9 @@ class SigningWorkflowTest {
         assertThat(call.queryParams).isEmpty()
         assertThat(call.body?.let(JsonParser::parseString)).isEqualTo(body?.let(JsonParser::parseString))
     }
+
+    private val box = DisplaySettings(1f, 1f, 1f, 1f, 12f)
+    private val boxJson = """{"left":1,"top":1,"width":1,"height":1,"fontSize":12}"""
 
     @Test
     fun `missing signature stops signing until the signer explicitly uploads and signs again`() = runTest {
@@ -194,6 +198,83 @@ class SigningWorkflowTest {
     }
 
     @Test
+    fun `signer privacy reaches every creation pricing and scheduling body`() = runTest {
+        val privacy = ""","hide_signers":true,"hide_signer_count":true}"""
+        val assignment = CreateAssignmentRequest(signers = listOf(SignerReference.ofId("contact"))).apply {
+            hideSigners = true
+            hideSignerCount = true
+        }
+        val body = """{"method":"virtual","signers":[{"id":"contact"}]""" + privacy
+        account.enqueue(ok("""{"id":"assignment","hide_signers":true,"items":[{"id":"item","field_name":"Role"}]}"""))
+        val created = sdk.assignments.create("doc", assignment)
+        assertCall(account, "POST", "/documents/doc/assignments", body)
+        assertThat(created.hideSigners).isTrue()
+        assertThat(created.hideSignerCount).isNull()
+        assertThat(created.items!!.single().fieldName).isEqualTo("Role")
+        sdk.assignments.estimateCost("doc", assignment)
+        assertCall(account, "POST", "/documents/doc/assignments/estimate-cost", body)
+        val sendAt = System.currentTimeMillis() / 1000 + 7200
+        sdk.assignments.schedule("doc", assignment, sendAt)
+        assertCall(account, "POST", "/documents/doc/scheduled-sends", body.dropLast(1) + ""","send_at":$sendAt}""")
+
+        val envelope = CreateEnvelopeRequest("Example", assignment.signers, listOf(EnvelopeDocumentRequest("doc", listOf("contact")))).apply {
+            hideSigners = true
+            hideSignerCount = true
+        }
+        val envelopeBody = """{"name":"Example","signers":[{"id":"contact"}],"documents":[{"id":"doc","signer_ids":["contact"],"method":"virtual"}]""" + privacy
+        sdk.envelopes.estimateCost(envelope)
+        assertCall(account, "POST", "/accounts/account/envelopes/estimate-cost", envelopeBody)
+        sdk.envelopes.create(envelope)
+        assertCall(account, "POST", "/accounts/account/envelopes", envelopeBody)
+
+        val template = CreateDocumentFromTemplateRequest(listOf(TemplateSigner("role", id = "contact"))).apply {
+            hideSigners = true
+            hideSignerCount = true
+        }
+        val path = "/accounts/account/templates/template/documents"
+        sdk.documents.estimateCostFromTemplate("template", template)
+        assertCall(account, "POST", "$path/estimate-cost", """{"signers":[{"role_id":"role"}]""" + privacy)
+        sdk.documents.createFromTemplate("template", template.signers, template)
+        assertCall(account, "POST", path, """{"signers":[{"role_id":"role","id":"contact"}]""" + privacy)
+    }
+
+    @Test
+    fun `invalid signer privacy fails before transport`() {
+        val certificate = SignerReference.withDigitalCertificate("contact")
+        val signer = SignerReference.ofId("contact")
+        val documents = listOf(EnvelopeDocumentRequest("doc", listOf("contact")))
+        val template = CreateDocumentFromTemplateRequest(listOf(TemplateSigner("role", id = "contact"))).apply { hideSignerCount = true }
+        listOf<suspend () -> Unit>(
+            { sdk.assignments.create("doc", CreateAssignmentRequest(signers = listOf(signer)).apply { hideSignerCount = true }) },
+            { sdk.assignments.create("doc", CreateAssignmentRequest(signers = listOf(certificate)).apply { hideSigners = true }) },
+            { sdk.envelopes.create(CreateEnvelopeRequest("Example", listOf(signer), documents).apply { hideSignerCount = true }) },
+            { sdk.envelopes.create(CreateEnvelopeRequest("Example", listOf(certificate), documents).apply { hideSigners = true }) },
+            { sdk.documents.createFromTemplate("template", template, teamId = null) },
+            { sdk.documents.estimateCostFromTemplate("template", template) },
+        ).forEach { action ->
+            assertThatThrownBy { runBlocking { action() } }.isInstanceOf(ValidationException::class.java)
+        }
+        assertThat(account.calls).isEmpty()
+    }
+
+    @Test
+    fun `per-document field names and requirements survive placement normalization`() = runTest {
+        val field = AssignmentFieldPlacement(" contact ", " field ", box).apply {
+            fieldName = "Role"
+            fieldRequired = false
+        }
+        val request = CreateAssignmentRequest(AssignmentMethod.COLLECT, listOf(SignerReference.ofId("contact")), entries = listOf(AssignmentEntry("page", listOf(field))))
+        val body = """{"method":"collect","signers":[{"id":"contact"}],"entries":[{"page_id":"page","fields":[{"signer_id":"contact","field_id":"field","display_settings":$boxJson,"field_name":"Role","field_required":false}]}]}"""
+        sdk.assignments.create("doc", request)
+        assertCall(account, "POST", "/documents/doc/assignments", body)
+        sdk.assignments.estimateCost("doc", request)
+        assertCall(account, "POST", "/documents/doc/assignments/estimate-cost", body)
+        field.fieldName = "a".repeat(256)
+        assertThatThrownBy { runBlocking { sdk.assignments.create("doc", request) } }.isInstanceOf(ValidationException::class.java)
+        assertThat(account.calls).hasSize(2)
+    }
+
+    @Test
     fun `matching inferred channels count as a single signer in a step`() = runTest {
         val explicit = second.copy(verificationMethod = VerificationMethod.EMAIL, embedded = false)
         sdk.assignments.create("doc", CreateAssignmentRequest(signers = listOf(first, explicit)))
@@ -203,16 +284,16 @@ class SigningWorkflowTest {
     @Test
     fun `collect preserves capacity on every normalized field and can infer unlisted signers`() = runTest {
         val fields = listOf(first, second).map { ref ->
-            AssignmentFieldPlacement(" contact ", " field ").apply { signAs = ref.signAs }
+            AssignmentFieldPlacement(" contact ", " field ", box).apply { signAs = ref.signAs }
         }
         val request = CreateAssignmentRequest(AssignmentMethod.COLLECT, listOf(first, second), entries = listOf(AssignmentEntry("page", fields)))
         sdk.assignments.create("doc", request)
-        assertCall(account, "POST", "/documents/doc/assignments", """{"method":"collect","signers":[{"id":"contact","sign_as":"Sign"},{"id":"contact","sign_as":"Witness"}],"entries":[{"page_id":"page","fields":[{"signer_id":"contact","field_id":"field","sign_as":"Sign"},{"signer_id":"contact","field_id":"field","sign_as":"Witness"}]}]}""")
-        val mixed = listOf(AssignmentFieldPlacement("contact", "field"), AssignmentFieldPlacement("other", "field"))
+        assertCall(account, "POST", "/documents/doc/assignments", """{"method":"collect","signers":[{"id":"contact","sign_as":"Sign"},{"id":"contact","sign_as":"Witness"}],"entries":[{"page_id":"page","fields":[{"signer_id":"contact","field_id":"field","display_settings":$boxJson,"sign_as":"Sign"},{"signer_id":"contact","field_id":"field","display_settings":$boxJson,"sign_as":"Witness"}]}]}""")
+        val mixed = listOf(AssignmentFieldPlacement("contact", "field", box), AssignmentFieldPlacement("other", "field", box))
         sdk.assignments.create("doc", request.copy(signers = listOf(SignerReference.ofId("contact")), entries = listOf(AssignmentEntry("page", mixed))))
-        assertCall(account, "POST", "/documents/doc/assignments", """{"method":"collect","signers":[{"id":"contact"}],"entries":[{"page_id":"page","fields":[{"signer_id":"contact","field_id":"field"},{"signer_id":"other","field_id":"field"}]}]}""")
+        assertCall(account, "POST", "/documents/doc/assignments", """{"method":"collect","signers":[{"id":"contact"}],"entries":[{"page_id":"page","fields":[{"signer_id":"contact","field_id":"field","display_settings":$boxJson},{"signer_id":"other","field_id":"field","display_settings":$boxJson}]}]}""")
         sdk.assignments.create("doc", request.copy(signers = emptyList(), entries = listOf(AssignmentEntry("page", listOf(fields.first().copy())))))
-        assertCall(account, "POST", "/documents/doc/assignments", """{"method":"collect","entries":[{"page_id":"page","fields":[{"signer_id":"contact","field_id":"field"}]}]}""")
+        assertCall(account, "POST", "/documents/doc/assignments", """{"method":"collect","entries":[{"page_id":"page","fields":[{"signer_id":"contact","field_id":"field","display_settings":$boxJson}]}]}""")
     }
 
     @Test

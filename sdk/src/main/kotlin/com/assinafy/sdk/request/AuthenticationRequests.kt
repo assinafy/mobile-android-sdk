@@ -30,7 +30,7 @@ data class RequestPasswordResetRequest(
  *
  * @property email Address whose password will be reset.
  * @property newPassword New password to store. The SDK never logs or alters this value.
- * @property token Reset token received by email. The current API schema permits omission.
+ * @property token Reset token received by email; required by the API.
  */
 data class ResetPasswordRequest(
     @SerializedName("email") val email: String,

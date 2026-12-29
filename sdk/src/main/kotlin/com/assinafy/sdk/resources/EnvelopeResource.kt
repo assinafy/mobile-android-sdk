@@ -95,7 +95,7 @@ class EnvelopeResource internal constructor(
 
     /**
      * Create envelope. Upload every document and wait for metadata first. A successful creation does not guarantee invitation delivery. The optional Idempotency-Key header prevents duplicate creation on explicit retries.
-     * The envelope’s require_signature_image setting also applies to documents added later.
+     * The envelope’s require_signature_image, hide_signers and hide_signer_count settings also apply to documents added later.
      *
      * Wire operation: `POST /v1/accounts/{accountId}/envelopes`.
      *
@@ -108,6 +108,8 @@ class EnvelopeResource internal constructor(
      *   "message": "Segue o contrato e seus anexos.",
      *   "reminder": "weekly",
      *   "allow_handoff": true,
+     *   "hide_signers": false,
+     *   "hide_signer_count": false,
      *   "require_signature_image": true,
      *   "max_total_credits": 1.5,
      *   "signers": [
@@ -220,6 +222,8 @@ class EnvelopeResource internal constructor(
      *   "message": "Segue o contrato e seus anexos.",
      *   "reminder": "weekly",
      *   "allow_handoff": true,
+     *   "hide_signers": false,
+     *   "hide_signer_count": false,
      *   "require_signature_image": true,
      *   "max_total_credits": 1.5,
      *   "signers": [

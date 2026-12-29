@@ -2,6 +2,33 @@
 
 All notable changes to the Assinafy Android SDK will be documented in this file.
 
+## [2.18.0] - 2026-12-29
+
+### Added
+
+- Hide signers from each other, and optionally their count, on assignments, envelopes, template documents and scheduled sends.
+- Set a field's name and whether it is required for a single document when placing it.
+- Cancel previous signing links when replacing a signer's contact.
+- Send an idempotency key when uploading documents and creating signers, fields, tags, teams and workspaces.
+- Sign checkbox and number fields with JSON booleans and numbers, and fill template editor fields the same way.
+- Page and sort tags, sort webhook deliveries, request usage counts on document tags and default document tags on templates.
+- Search a signer's documents from the workspace with every document filter.
+- Create inactive fields, change a field's type and requirement, and clear workspace branding colors.
+- Read the replacement login token returned by a password change.
+- Use `ApiErrorCode.GOOGLE_EMAIL_UNVERIFIED`, `FREE_PLAN_EMAIL_LIMIT_EXCEEDED` and `FREE_WORKSPACE_LIMIT`, and named constants for every document status used by readiness polling.
+
+### Fixed
+
+- Send status, method, tag, envelope, search and sort filters on every document and signer list that accepts them.
+- Estimate collect assignments before placing fields, and price approvers when only some signers have an ID.
+- Send signing steps and embedding when pricing template documents.
+- Reject collect fields without display settings, inline template signers without a name, and approvers or schedules without signers before any request.
+- Report an expired token or a missing scope on `userInfo` instead of a client error, and keep a token response that omits its lifetime.
+- Accept webhook endpoints without a URL, deliveries without an event and identity reviews without a provider. These properties are now nullable.
+- Report a list response without data as an error instead of an empty list.
+- Require the reset token before resetting a password.
+- Keep rejected webhook URLs out of exception details.
+
 ## [2.17.0] - 2026-12-24
 
 ### Added
