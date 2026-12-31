@@ -156,6 +156,7 @@ class WorkspaceResource internal constructor(
      * omitted. Response `data`:
      *
      * Wire operation: `POST /v1/accounts`.
+     * An optional `idempotencyKey` on the request is sent as the `Idempotency-Key` header, never in the body.
      *
      * Request body (`application/json`; optional members may be omitted):
      * ```json
@@ -491,7 +492,7 @@ class WorkspaceResource internal constructor(
      * @param accountId Stable account identifier.
      * @param fileData Non-empty image bytes.
      * @param fileName Non-blank multipart file name.
-     * @param contentType Image MIME type, defaulting to `image/png`.
+     * @param contentType `image/png` (default), `image/jpeg` or `image/webp`; the API answers `400` to any other image.
      * @throws ValidationException for blank identifiers/names, empty bytes, or a non-image MIME type.
      */
     suspend fun uploadLogo(
@@ -579,9 +580,7 @@ class WorkspaceResource internal constructor(
         if (granularity == DocumentStatsGranularity.DAILY.wireValue && month == null) {
             throw ValidationException("Month is required for daily statistics")
         }
-        if (month != null && !MONTH.matches(month)) {
-            throw ValidationException("Month must use YYYY-MM format")
-        }
+        ApiValidator.requireMonth(month)
         return callList("Failed to fetch account statistics", DocumentStatsRow::class.java) {
             http.get(
                 "/accounts/${pathSegment(id)}/stats",
@@ -605,7 +604,6 @@ class WorkspaceResource internal constructor(
     /** Account-input validation constants. */
     companion object {
         private val HEX_COLOR = Regex("^[0-9a-fA-F]{6}$")
-        private val MONTH = Regex("^\\d{4}-(0[1-9]|1[0-2])$")
         private val GRANULARITIES = DocumentStatsGranularity.entries.map { it.wireValue }.toSet()
     }
 

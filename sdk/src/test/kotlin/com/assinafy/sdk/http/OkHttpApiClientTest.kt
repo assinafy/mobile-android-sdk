@@ -104,6 +104,21 @@ class OkHttpApiClientTest {
     }
 
     @Test
+    fun `idempotent uploads carry the key header beside the file and team parts`() {
+        MockWebServer().use { server ->
+            server.start()
+            server.enqueue(MockResponse())
+            val client = OkHttpApiClient.forTesting(OkHttpClient(), server.url("/").toString())
+            runBlocking { client.postDocumentIdempotent("/documents", "a.pdf", "%PDF-1".toByteArray(), "application/pdf", "team", "once") }
+            val request = server.takeRequest()
+            assertThat(request.headers["Idempotency-Key"]).isEqualTo("once")
+            assertThat(request.body!!.utf8())
+                .contains("name=\"file\"; filename=\"a.pdf\"", "Content-Type: application/pdf", "%PDF-1", "name=\"team_id\"")
+                .doesNotContain("once")
+        }
+    }
+
+    @Test
     fun `mutations never follow redirect timeout or service retry responses`() {
         listOf(302, 307, 408, 503).forEach { status ->
             MockWebServer().use { server ->

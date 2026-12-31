@@ -2,6 +2,7 @@ package com.assinafy.sdk.resources
 
 import com.assinafy.sdk.AssignmentMethod
 import com.assinafy.sdk.NoOpLogger
+import com.assinafy.sdk.ParticipantRole
 import com.assinafy.sdk.exceptions.ValidationException
 import com.assinafy.sdk.helper.MockApiHttpClient
 import com.assinafy.sdk.http.HttpRawResponse
@@ -16,6 +17,7 @@ import com.assinafy.sdk.request.CreateAssignmentRequest
 import com.assinafy.sdk.request.CreateDocumentFromTemplateRequest
 import com.assinafy.sdk.request.CreateFieldRequest
 import com.assinafy.sdk.request.CreateSignerRequest
+import com.assinafy.sdk.request.CreateWebhookEndpointRequest
 import com.assinafy.sdk.request.CreateWorkspaceRequest
 import com.assinafy.sdk.request.DisplaySettings
 import com.assinafy.sdk.request.ListParams
@@ -257,5 +259,59 @@ class RequestCoverageTest {
 
         mock.enqueue(HttpRawResponse(200, """{"access_token":"token","token_type":"Bearer","refresh_token":"next"}""", emptyMap()))
         assertThat(oauth.refresh("previous").expiresIn).isEqualTo(3_600)
+    }
+
+    @Test
+    fun `listing tags without paging parameters returns every page`() = runTest {
+        fun page(id: String) = mock.enqueue(HttpRawResponse(200, """{"status":200,"data":[{"id":"$id","name":"$id"}]}""", mapOf("X-Pagination-Page-Count" to "2")))
+        page("t1")
+        page("t2")
+        val tags = TagResource(mock, "acc")
+        assertThat(tags.list(search = "t").map { it.id }).containsExactly("t1", "t2")
+        assertThat(mock.callCount()).isEqualTo(2)
+        assertThat(mock.lastCall().queryParams).isEqualTo(mapOf("page" to 2, "per-page" to 50, "search" to "t"))
+        reply("[]")
+        assertThat(tags.list(expandUsage = true)).isEmpty()
+        assertThat(mock.callCount()).isEqualTo(3)
+    }
+
+    @Test
+    fun `webhook delivery ranges accept unbounded zero limits`() = runTest {
+        val webhooks = WebhookResource(mock, "acc")
+        reply("[]")
+        webhooks.listDispatches(WebhookDispatchParams(from = 1_700_000_000, to = 0))
+        assertThat(mock.lastCall().queryParams).isEqualTo(mapOf("from" to 1_700_000_000L, "to" to 0L))
+        assertRejected { webhooks.listDispatches(WebhookDispatchParams(from = 2, to = 1)) }
+    }
+
+    @Test
+    fun `new webhook endpoints need HTTPS and new passwords six characters`() {
+        val webhooks = WebhookResource(mock, "acc")
+        assertRejected { webhooks.createEndpoint(CreateWebhookEndpointRequest("http://example.test/hook", "ops@example.test", listOf("document_ready"))) }
+        val authentication = AuthenticationResource(mock, publicHttp = mock)
+        assertRejected { authentication.changePassword(ChangePasswordRequest("person@example.com", "old-secret", "12345")) }
+        assertRejected { authentication.resetPassword(ResetPasswordRequest("person@example.com", "12345", "token")) }
+    }
+
+    @Test
+    fun `scheduling tolerates a device clock that is minutes off`() = runTest {
+        val assignments = AssignmentResource(mock, "acc")
+        val request = CreateAssignmentRequest(signers = listOf(SignerReference.ofId("s1")))
+        val now = System.currentTimeMillis() / 1_000
+        reply("""{"id":"send"}""")
+        assignments.schedule("doc", request, now + 3_300)
+        assertRejected { assignments.schedule("doc", request, now + 1_800) }
+        assertRejected { assignments.schedule("doc", request, now + 91 * 86_400) }
+    }
+
+    @Test
+    fun `the current signer exposes the approver role and handoff permission`() = runTest {
+        val documents = SignerDocumentResource(mock)
+        reply("""{"id":"doc","current_signer":{"id":"s1","role":"approver"}}""")
+        val approver = documents.getAssignment("code").currentSigner!!
+        assertThat(approver.role).isEqualTo(ParticipantRole.APPROVER)
+        assertThat(approver.allowHandoff).isNull()
+        reply("""{"id":"doc","current_signer":{"id":"s1","allow_handoff":true}}""")
+        assertThat(documents.getAssignment("code").currentSigner!!.allowHandoff).isTrue()
     }
 }

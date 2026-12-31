@@ -11,7 +11,7 @@ plugins {
 
 group = "com.assinafy"
 // Honor a release-automation -Pversion override and otherwise use the released version.
-version = (findProperty("version") as String?)?.takeIf { it.isNotBlank() && it != "unspecified" } ?: "2.18.0"
+version = (findProperty("version") as String?)?.takeIf { it.isNotBlank() && it != "unspecified" } ?: "2.19.0"
 
 val okHttpVersion = "5.5.1"
 // Gson 2.15 requires Android API 24; retain API 21 compatibility.
@@ -33,8 +33,8 @@ android {
         minSdk = 21
         buildConfigField("String", "SDK_VERSION", "\"$version\"")
         // No targetSdk here: a library does not own it — the consuming app sets its own targetSdkVersion.
-        // consumerProguardFiles ships the Gson keep rules INSIDE the published AAR so they are applied
-        // during the consuming app's R8 pass — without this, minified release apps strip model fields.
+        // Ships with the AAR and joins the consuming app's R8 pass. It holds no keep rules: Gson's own
+        // rules retain every @SerializedName field.
         consumerProguardFiles("proguard-rules.pro")
         // proguardFiles only matters if this library is ever self-minified (it is not by default);
         // kept for completeness and parity with the consumer rules.

@@ -10,7 +10,7 @@ Cliente Kotlin coroutine-first para a [API Assinafy v1](https://api.assinafy.com
 - Build do SDK: Kotlin 2.5.0, Gradle 9.9.4, AGP 9.5.3 e JDK 25 LTS.
 
 ```kotlin
-dependencies { implementation("com.assinafy:assinafy-android-sdk:2.18.0") }
+dependencies { implementation("com.assinafy:assinafy-android-sdk:2.19.0") }
 ```
 
 O AAR declara `INTERNET` e inclui regras R8 de consumidor. Veja [API_REFERENCE.md](docs/API_REFERENCE.md) para toda operação e payload, [API_COVERAGE.md](docs/API_COVERAGE.md) para o mapa de endpoints e [TESTING.md](docs/TESTING.md) para os testes.

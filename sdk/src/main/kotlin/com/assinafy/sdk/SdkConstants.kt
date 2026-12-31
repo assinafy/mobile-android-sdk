@@ -402,6 +402,21 @@ object ApiErrorCode {
     /** The application needs additional consent. */
     const val INSUFFICIENT_SCOPE = "InsufficientScope"
 
+    /** The signer was not created with embedded signing (`400` on an embed session). */
+    const val EMBED_NOT_ENABLED_FOR_SIGNER = "embed_not_enabled_for_signer"
+
+    /** The signer already finished (`409` on an embed session). */
+    const val EMBED_ALREADY_SIGNED = "already_signed"
+
+    /** The document is still being processed (`409` on an embed session); retry in a moment. */
+    const val EMBED_DOCUMENT_NOT_READY = "document_not_ready"
+
+    /** The document can no longer be signed, or the signer's step has not started (`409` on an embed session). */
+    const val EMBED_DOCUMENT_UNAVAILABLE = "document_unavailable"
+
+    /** Register an embed origin before creating an embed session (`409`). */
+    const val EMBED_ORIGINS_MISSING = "embed_origins_missing"
+
     /** Read the current document state before continuing. */
     const val DOCUMENT_NOT_READY = "DocumentNotReady"
 

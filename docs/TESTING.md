@@ -47,8 +47,8 @@ AAR is below `sdk/build/outputs/aar/`. The consumer smoke publishes that AAR to 
 the published coordinates from a separate minified app, and writes its unsigned APK below
 `consumer-smoke/build/outputs/apk/release/`.
 
-Unit tests replace the transport with `MockApiHttpClient` and assert the method, path, query and
-serialized body of every request as well as the parsed response. Among them, `WebhookEndpointTest`
+Unit tests replace the transport with `MockApiHttpClient` and check the requests sent (method, path,
+query and serialized body) as well as the parsed responses. Among them, `WebhookEndpointTest`
 covers the webhook endpoint and signing-secret operations and the `endpoint_id` dispatch filter;
 `WebhookSignatureTest` checks `WebhookVerifier.verifySignature` against the Standard Webhooks
 specification's published test vector, plus tampering, replay-window and malformed-secret cases;
@@ -82,7 +82,7 @@ test source, commits, reports, or issue comments.
 |---|---|
 | `ASSINAFY_API_KEY` | API credential |
 | `ASSINAFY_ACCOUNT_ID` | Existing account used by the checks |
-| `ASSINAFY_BASE_URL` | v1 endpoint override; defaults to `https://sandbox.assinafy.com.br/v1` |
+| `ASSINAFY_BASE_URL` | v1 endpoint to exercise; required |
 | `ASSINAFY_TEST_EMAIL` | First test recipient for flows that require one |
 | `ASSINAFY_TEST_EMAIL_2` | Second test recipient for multi-signer flows |
 | `ASSINAFY_SIGNER_ACCESS_CODE` | Optional disposable signer-flow code |

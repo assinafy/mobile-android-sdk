@@ -43,6 +43,7 @@ class SignerResource internal constructor(
      * null fields are omitted. Response `data`:
      *
      * Wire operation: `POST /v1/accounts/{accountId}/signers`.
+     * An optional `idempotencyKey` on the request is sent as the `Idempotency-Key` header, never in the body.
      *
      * Request body (`application/json`; optional members may be omitted):
      * ```json

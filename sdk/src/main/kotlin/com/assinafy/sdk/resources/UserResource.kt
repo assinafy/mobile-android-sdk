@@ -12,6 +12,7 @@ import com.assinafy.sdk.models.DocumentStatsQuery
 import com.assinafy.sdk.models.DocumentStatsRow
 import com.assinafy.sdk.models.NotificationPreferences
 import com.assinafy.sdk.request.UpdateNotificationPreferencesRequest
+import com.assinafy.sdk.util.ApiValidator
 
 /**
  * Profile, cross-account statistics, and notification settings for the authenticated user.
@@ -30,7 +31,7 @@ class UserResource internal constructor(
      * Retrieves the authenticated profile with `GET /users/self`.
      *
      * Request body/query: none. Response `data`:
-     * The older `{ "user": {...}, "accounts": [...] }` data variant is normalized to the same model.
+     * A `{ "user": {...}, "accounts": [...] }` data variant is normalized to the same model.
      *
      * Wire operation: `GET /v1/users/self`.
      *
@@ -113,9 +114,7 @@ class UserResource internal constructor(
         if (query.granularity == DocumentStatsGranularity.DAILY && query.month == null) {
             throw ValidationException("Month is required when granularity is daily")
         }
-        if (query.month != null && !MONTH_PATTERN.matches(query.month)) {
-            throw ValidationException("Month must use YYYY-MM format")
-        }
+        ApiValidator.requireMonth(query.month)
         val params = buildMap<String, Any?> {
             query.granularity?.let { put("granularity", it.wireValue) }
             query.month?.let { put("month", it) }
@@ -234,10 +233,6 @@ class UserResource internal constructor(
 
     private fun Map<*, *>.requiredBoolean(key: String): Boolean = this[key] as? Boolean
         ?: throw AssinafyException("Failed to parse current user: missing $key")
-
-    private companion object {
-        val MONTH_PATTERN = Regex("^\\d{4}-(0[1-9]|1[0-2])$")
-    }
 
     /**
      * Get my push notification preferences. Personal settings; third-party OAuth applications receive 403.

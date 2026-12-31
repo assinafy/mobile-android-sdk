@@ -76,12 +76,8 @@ class AssignmentResource internal constructor(
      * @throws ValidationException if an explicitly supplied [accountId] is blank.
      */
     suspend fun list(params: ListParams = ListParams(), accountId: String? = null): PaginatedResult<Assignment> {
-        val query = buildMap<String, Any?> {
-            params.page?.let { put("page", it) }
-            params.perPage?.let { put("per-page", it) }
-            params.sort?.let { put("sort", it) }
-            (accountId ?: defaultAccountId)?.let { put("accountId", requireId(it, "Account ID")) }
-        }
+        val account = (accountId ?: defaultAccountId)?.let { mapOf("accountId" to requireId(it, "Account ID")) }
+        val query = params.toQueryMap().filterKeys { it in setOf("page", "per-page", "sort") } + account.orEmpty()
         return callList("Failed to list assignments", Assignment::class.java) {
             http.get("/assignments", query)
         }
@@ -198,6 +194,8 @@ class AssignmentResource internal constructor(
      *       ]
      *     }
      *   ],
+     *   "hide_signers": false,
+     *   "hide_signer_count": false,
      *   "copy_receivers": [
      *     {}
      *   ],
@@ -966,6 +964,8 @@ class AssignmentResource internal constructor(
      *             {
      *               "signer_id": "example",
      *               "field_id": "example",
+     *               "field_name": "Job title",
+     *               "field_required": false,
      *               "display_settings": {
      *                 "left": 0,
      *                 "top": 0,

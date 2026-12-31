@@ -465,6 +465,8 @@ class DocumentResource internal constructor(
      *         ]
      *       }
      *     ],
+     *     "hide_signers": false,
+     *     "hide_signer_count": false,
      *     "copy_receivers": [
      *       {}
      *     ],
@@ -606,6 +608,8 @@ class DocumentResource internal constructor(
      *         ]
      *       }
      *     ],
+     *     "hide_signers": false,
+     *     "hide_signer_count": false,
      *     "copy_receivers": [
      *       {}
      *     ],
@@ -750,6 +754,8 @@ class DocumentResource internal constructor(
      *         ]
      *       }
      *     ],
+     *     "hide_signers": false,
+     *     "hide_signer_count": false,
      *     "copy_receivers": [
      *       {}
      *     ],
@@ -896,6 +902,8 @@ class DocumentResource internal constructor(
      *         ]
      *       }
      *     ],
+     *     "hide_signers": false,
+     *     "hide_signer_count": false,
      *     "copy_receivers": [
      *       {}
      *     ],
@@ -1084,7 +1092,7 @@ class DocumentResource internal constructor(
      *     "event": "assignment_created",
      *     "message": "example",
      *     "payload": {},
-     *     "origin": {"ip": "203.0.113.7", "user-agent": "example"},
+     *     "origin": {"ip": "203.0.113.7", "user-agent": "example", "location": {"city": "Florianópolis", "region": "Santa Catarina", "region_code": "SC", "country": "BR", "continent": "SA", "postal_code": "88000", "metro_code": "807", "latitude": "-27.59", "longitude": "-48.54", "timezone": "America/Sao_Paulo"}},
      *     "created_at": "2026-01-01T00:00:00Z"
      *   }
      * ]
@@ -1113,7 +1121,7 @@ class DocumentResource internal constructor(
      *     "event": "assignment_created",
      *     "message": "example",
      *     "payload": {},
-     *     "origin": {"ip": "203.0.113.7", "user-agent": "example"},
+     *     "origin": {"ip": "203.0.113.7", "user-agent": "example", "location": {"city": "Florianópolis", "region": "Santa Catarina", "region_code": "SC", "country": "BR", "continent": "SA", "postal_code": "88000", "metro_code": "807", "latitude": "-27.59", "longitude": "-48.54", "timezone": "America/Sao_Paulo"}},
      *     "created_at": "2026-01-01T00:00:00Z"
      *   }
      * ]
@@ -1339,6 +1347,8 @@ class DocumentResource internal constructor(
      *         ]
      *       }
      *     ],
+     *     "hide_signers": false,
+     *     "hide_signer_count": false,
      *     "copy_receivers": [
      *       {}
      *     ],
@@ -1567,7 +1577,8 @@ class DocumentResource internal constructor(
      * Estimates the credit cost of creating a document from a template
      * (`POST /accounts/{accountId}/templates/{templateId}/documents/estimate-cost`).
      *
-     * Send each role ID, capacity, verification and notification channels. Omit signer IDs and steps.
+     * Send each role ID, capacity, verification and notification channels. Signer IDs are not sent; the
+     * order of the steps is only checked on creation.
      * The API checks template roles and placed Signer-role fields; certificate signing requires
      * a virtual assignment. No template-read permission is required by this operation.
      *
@@ -1738,10 +1749,13 @@ class DocumentResource internal constructor(
     }
 
     /**
-     * Sends a one-time access token to a signer of a public document so they can view it.
+     * Sends a signer their signature request again by email, with the existing link and, when their
+     * verification method uses one, the verification code. Nothing is renewed.
      *
-     * The document must be pending signature and [email] must belong to a signer of the document who
-     * has not signed yet. Only the `email` channel exists. No credential is sent: this uses the
+     * The document must be pending signature and within its deadline, and [email] must belong to a
+     * signer who has not signed yet and whose turn has come. A signer receives it at most once every
+     * two minutes; a sooner request answers `429` with `Retry-After`. Success means the request was
+     * accepted, not that the email was delivered. Only the `email` channel exists. No credential is sent: this uses the
      * client's credential-free transport.
      *
      * Wire operation: `PUT /v1/public/documents/{documentId}/send-token`.
@@ -1765,7 +1779,7 @@ class DocumentResource internal constructor(
      *
      * @param documentId Stable public document identifier.
      * @param email The signer's email address, sent as `recipient`.
-     * @return Where the token was sent.
+     * @return Where the signature request was sent.
      * @throws ValidationException for a blank document ID or a malformed email, before any request.
      */
     suspend fun sendAccessToken(documentId: String, email: String): AccessTokenDelivery {
@@ -1780,7 +1794,7 @@ class DocumentResource internal constructor(
     }
 
     /**
-     * Sends a one-time access token to a signer of a public document; same request as
+     * Sends a signer their signature request again by email; same request as
      * [sendAccessToken], discarding its result.
      *
      * Wire operation: `PUT /v1/public/documents/{documentId}/send-token`.
@@ -1894,6 +1908,8 @@ class DocumentResource internal constructor(
      *         ]
      *       }
      *     ],
+     *     "hide_signers": false,
+     *     "hide_signer_count": false,
      *     "copy_receivers": [
      *       {}
      *     ],
@@ -2042,6 +2058,8 @@ class DocumentResource internal constructor(
      *         ]
      *       }
      *     ],
+     *     "hide_signers": false,
+     *     "hide_signer_count": false,
      *     "copy_receivers": [
      *       {}
      *     ],
@@ -2268,12 +2286,13 @@ class DocumentResource internal constructor(
     }
 
     /**
-     * Replaces the document's tag set with [tagNames], whose values are tag IDs in the current
-     * OpenAPI. The parameter name is retained because older deployments require names on the same
-     * route. Values are sent unchanged; an empty list detaches all tags.
+     * Replaces the document's tag set with [tagNames]. Each value is a tag name, never an ID: it
+     * selects the workspace tag of that name, ignoring case, accents and repeated whitespace, or
+     * creates a new tag. An empty list detaches all tags. A 409 means another request is still
+     * changing these tags; try again.
      *
      * Request: `PUT /accounts/{accountId}/documents/{documentId}/tags` with body
-     * `{"tags":["fa8c09f3e709a8a1c82d69b1454"]}`. Response `data` is the resulting tag array, in
+     * `{"tags":["Contracts"]}`. Response `data` is the resulting tag array, in
      * the shape documented by [listTags].
      *
      * Wire operation: `PUT /v1/accounts/{accountId}/documents/{documentId}/tags`.
@@ -2300,7 +2319,7 @@ class DocumentResource internal constructor(
      * ```
      *
      * @param documentId Stable document identifier.
-     * @param tagNames Complete tag-ID set; despite the legacy parameter name these are IDs, not names.
+     * @param tagNames Complete set of tag names.
      * @param accountId Account override; otherwise the client's default account is used.
      * @return Resulting complete tag set.
      */
@@ -2317,12 +2336,13 @@ class DocumentResource internal constructor(
     }
 
     /**
-     * Attaches [tagNames] (tag IDs in the current OpenAPI) without removing existing tags. The
-     * parameter name is retained because older deployments require names on the same route. Values
-     * are sent unchanged; the API returns the resulting tag set.
+     * Attaches [tagNames] without removing existing tags. Each value is a tag name, never an ID: it
+     * selects the workspace tag of that name, ignoring case, accents and repeated whitespace, or
+     * creates a new tag. The API returns the resulting tag set. A 409 means another request is still
+     * changing these tags; try again.
      *
      * Request: `POST /accounts/{accountId}/documents/{documentId}/tags` with body
-     * `{"tags":["fa8c09f3e709a8a1c82d69b1454"]}`. Response `data` is the resulting tag array, in
+     * `{"tags":["Contracts"]}`. Response `data` is the resulting tag array, in
      * the shape documented by [listTags].
      *
      * Wire operation: `POST /v1/accounts/{accountId}/documents/{documentId}/tags`.
@@ -2349,7 +2369,7 @@ class DocumentResource internal constructor(
      * ```
      *
      * @param documentId Stable document identifier.
-     * @param tagNames Tag IDs to add; despite the legacy parameter name these are IDs, not names.
+     * @param tagNames Tag names to add.
      * @param accountId Account override; otherwise the client's default account is used.
      * @return Resulting complete tag set.
      */

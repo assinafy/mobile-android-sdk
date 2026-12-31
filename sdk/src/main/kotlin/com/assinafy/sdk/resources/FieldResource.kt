@@ -35,6 +35,7 @@ class FieldResource internal constructor(
      * `{"name":"Employee CPF","type":"cpf","regex":null,"is_required":true}`.
      *
      * Wire operation: `POST /v1/accounts/{accountId}/fields`.
+     * An optional `idempotencyKey` on the request is sent as the `Idempotency-Key` header, never in the body.
      *
      * Request body (`application/json`; optional members may be omitted):
      * ```json

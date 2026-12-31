@@ -2,6 +2,22 @@
 
 All notable changes to the Assinafy Android SDK will be documented in this file.
 
+## [2.19.0] - 2026-12-31
+
+### Added
+
+- Read `role` and `allowHandoff` on `currentSigner` to tell an approver from a signer and offer a handoff.
+- Named codes for embed session refusals on `ApiErrorCode`: `EMBED_NOT_ENABLED_FOR_SIGNER`, `EMBED_ALREADY_SIGNED`, `EMBED_DOCUMENT_NOT_READY`, `EMBED_DOCUMENT_UNAVAILABLE` and `EMBED_ORIGINS_MISSING`.
+
+### Fixed
+
+- `tags.list(search)` and `tags.list(expandUsage, search)` return every matching tag instead of the first 20.
+- `documents.replaceTags` and `documents.addTags` are documented as taking tag names. Passing an ID creates a tag with that ID as its name.
+- Webhook delivery filters accept a `from` or `to` of zero or below, which leaves that side unbounded.
+- Scheduled sends near the one-hour and 90-day limits are no longer refused when the device clock is a few minutes off.
+- Reject an HTTP URL for a new webhook endpoint and a new password under six characters before any request.
+- Documentation of `documents.sendAccessToken`, of the `DocumentNotReady` and `DocumentClosed` refusals on `signerDocuments.getAssignment`, and of accepted logo formats.
+
 ## [2.18.0] - 2026-12-29
 
 ### Added

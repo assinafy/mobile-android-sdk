@@ -11,7 +11,13 @@ import com.assinafy.sdk.exceptions.ValidationException
 
 internal object ApiValidator {
 
+    private const val CLOCK_TOLERANCE = 600L
     private val languageTag = Regex("[a-zA-Z]{2}(-[a-zA-Z]{2})?")
+    private val month = Regex("\\d{4}-(0[1-9]|1[0-2])")
+
+    fun requireMonth(value: String?) {
+        if (value != null && !month.matches(value)) throw ValidationException("Month must use YYYY-MM format")
+    }
 
     fun messageLanguage(value: String): String {
         val tag = value.trim()
@@ -23,9 +29,10 @@ internal object ApiValidator {
         }
     }
 
+    /** The API holds the exact window; the tolerance keeps a device clock that is minutes off from refusing a valid time. */
     fun requireSendAt(epochSeconds: Long) {
         val now = System.currentTimeMillis() / 1_000
-        if (epochSeconds !in (now + 3_600)..(now + 90 * 86_400)) {
+        if (epochSeconds !in (now + 3_600 - CLOCK_TOLERANCE)..(now + 90 * 86_400 + CLOCK_TOLERANCE)) {
             throw ValidationException("Send time must be one hour to 90 days ahead in Unix seconds")
         }
     }

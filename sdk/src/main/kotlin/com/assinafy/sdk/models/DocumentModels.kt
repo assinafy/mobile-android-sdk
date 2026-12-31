@@ -266,7 +266,7 @@ data class DocumentStatusInfo(
 )
 
 /**
- * Result of `PUT /v1/public/documents/{documentId}/send-token`: where the one-time access token went.
+ * Result of `PUT /v1/public/documents/{documentId}/send-token`: where the signature request was sent again.
  *
  * Wire `data`:
  * ```json

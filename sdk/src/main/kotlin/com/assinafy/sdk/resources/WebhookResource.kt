@@ -211,6 +211,7 @@ class WebhookResource internal constructor(
      *     "endpoint": "https://example.com/webhooks/assinafy",
      *     "payload": {},
      *     "delivered": true,
+     *     "duration_ms": 184,
      *     "http_status": 1,
      *     "response_body": null,
      *     "error": null,
@@ -264,6 +265,7 @@ class WebhookResource internal constructor(
      *     "endpoint": "https://example.com/webhooks/assinafy",
      *     "payload": {},
      *     "delivered": true,
+     *     "duration_ms": 184,
      *     "http_status": 1,
      *     "response_body": null,
      *     "error": null,
@@ -313,6 +315,7 @@ class WebhookResource internal constructor(
      *   "endpoint": "https://example.com/webhooks/assinafy",
      *   "payload": {},
      *   "delivered": true,
+     *   "duration_ms": 184,
      *   "http_status": 1,
      *   "response_body": null,
      *   "error": null,
@@ -459,7 +462,9 @@ class WebhookResource internal constructor(
      */
     suspend fun createEndpoint(request: CreateWebhookEndpointRequest, accountId: String? = null): WebhookEndpoint {
         val normalized = request.copy(
-            url = requireHttpUrl(request.url),
+            url = requireHttpUrl(request.url).also {
+                if (!it.startsWith("https:", ignoreCase = true)) throw ValidationException("A new webhook endpoint requires an HTTPS URL")
+            },
             email = requireValidEmail(request.email, "Webhook email"),
             events = requireEvents(request.events),
         )

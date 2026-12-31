@@ -8,8 +8,8 @@ import com.assinafy.sdk.exceptions.ValidationException
  * @property endpointId Only deliveries to this webhook endpoint.
  * @property event Exact event identifier to include.
  * @property delivered Whether to include successful or failed delivery attempts.
- * @property from Inclusive minimum Unix timestamp.
- * @property to Inclusive maximum Unix timestamp.
+ * @property from Inclusive minimum Unix timestamp in seconds; zero or below filters nothing.
+ * @property to Inclusive maximum Unix timestamp in seconds; zero or below filters nothing.
  * @property page One-based results page.
  * @property perPage Records per page from 1 through 100, sent as `per-page`; the API returns at most 50.
  */
@@ -26,7 +26,7 @@ data class WebhookDispatchParams(
     var sort: String? = null
 
     internal fun toQueryMap(): Map<String, Any?> {
-        if (from != null && from < 0 || to != null && to < 0 || from != null && to != null && from > to) {
+        if (from != null && to != null && to > 0 && from > to) {
             throw ValidationException("Invalid webhook dispatch timestamp range")
         }
         if (page != null && page <= 0) throw ValidationException("Webhook dispatch page must be positive")

@@ -25,6 +25,7 @@ class EmbeddedSigningResource internal constructor(
      * ```json
      * [
      *   {
+     *     "resource": "account_embed_origin",
      *     "id": "id-placeholder",
      *     "origin": "https://app.example.com",
      *     "created_at": "2026-11-04T12:05:00Z"
@@ -52,6 +53,7 @@ class EmbeddedSigningResource internal constructor(
      * Response `data` inside `{status,message,data}`:
      * ```json
      * {
+     *   "resource": "account_embed_origin",
      *   "id": "id-placeholder",
      *   "origin": "https://app.example.com",
      *   "created_at": "2026-11-04T12:05:00Z"
@@ -79,6 +81,7 @@ class EmbeddedSigningResource internal constructor(
      * Response `data` inside `{status,message,data}`:
      * ```json
      * {
+     *   "resource": "account_embed_origin",
      *   "id": "id-placeholder",
      *   "origin": "https://app.example.com",
      *   "created_at": "2026-11-04T12:05:00Z"
@@ -110,6 +113,8 @@ class EmbeddedSigningResource internal constructor(
 
     /**
      * Create an embed session. Requires an embedded signer. Load once within five minutes; do not prefetch or log the URL. Each reopening needs a new session.
+     * A refusal carries an `EMBED_` code of [com.assinafy.sdk.ApiErrorCode] in `ApiException.code`: `400` for a signer without embedding, `409` when
+     * the signer finished, the document is not ready or no longer available, or no origin is registered. More than 30 sessions an hour for one signer answers `429`.
      *
      * Wire operation: `POST /v1/documents/{documentId}/assignments/{assignmentId}/signers/{signerId}/embed-sessions`.
      *

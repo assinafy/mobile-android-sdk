@@ -134,6 +134,8 @@ class EnvelopeResource internal constructor(
      *             {
      *               "signer_id": "id-placeholder",
      *               "field_id": "example",
+     *               "field_name": "Job title",
+     *               "field_required": false,
      *               "display_settings": {
      *                 "left": 69,
      *                 "top": 282,
@@ -248,6 +250,8 @@ class EnvelopeResource internal constructor(
      *             {
      *               "signer_id": "id-placeholder",
      *               "field_id": "example",
+     *               "field_name": "Job title",
+     *               "field_required": false,
      *               "display_settings": {
      *                 "left": 69,
      *                 "top": 282,
@@ -470,7 +474,8 @@ class EnvelopeResource internal constructor(
      *     "payload": [],
      *     "origin": {
      *       "ip": "172.19.0.1",
-     *       "user-agent": "example"
+     *       "user-agent": "example",
+     *       "location": {"city": "Florianópolis", "region": "Santa Catarina", "region_code": "SC", "country": "BR", "continent": "SA", "postal_code": "88000", "metro_code": "807", "latitude": "-27.59", "longitude": "-48.54", "timezone": "America/Sao_Paulo"}
      *     },
      *     "created_at": "2022-07-19T19:28:13Z",
      *     "document_id": "document-id-placeholder",
@@ -564,6 +569,8 @@ class EnvelopeResource internal constructor(
      *         {
      *           "signer_id": "example",
      *           "field_id": "example",
+     *           "field_name": "Job title",
+     *           "field_required": false,
      *           "display_settings": {
      *             "left": 69,
      *             "top": 282,

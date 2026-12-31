@@ -56,18 +56,7 @@ internal object ResponseHandler {
 
     fun handleVoid(response: HttpRawResponse) {
         validateSuccess(response)
-        if (response.body.isNullOrBlank()) return
-        try {
-            parseEnvelopeOrNull(JsonParser.parseString(response.body))?.let { envelope ->
-                if (envelope.status !in 200..299) {
-                    throw ApiException.fromResponse(envelope.status, envelope.asMap(), response.headers)
-                }
-            }
-        } catch (e: AssinafyException) {
-            throw e
-        } catch (e: Exception) {
-            throw AssinafyException("Failed to parse response: ${e.message}", emptyMap(), e)
-        }
+        if (!response.body.isNullOrBlank()) readBody(response.body, response.headers) { _, _ -> }
     }
 
     fun toSdkException(e: Throwable, label: String): AssinafyException = when (e) {
@@ -91,54 +80,42 @@ internal object ResponseHandler {
         }
     }
 
+    /** Passes the parsed body and its envelope, if it has one, to [read] once the envelope reports success. */
+    private fun <T> readBody(body: String, headers: Map<String, String>, read: (JsonElement, Envelope?) -> T): T = try {
+        val root = JsonParser.parseString(body)
+        val envelope = parseEnvelopeOrNull(root)
+        if (envelope != null && envelope.status !in 200..299) {
+            throw ApiException.fromResponse(envelope.status, envelope.asMap(), headers)
+        }
+        read(root, envelope)
+    } catch (e: AssinafyException) {
+        throw e
+    } catch (e: Exception) {
+        throw AssinafyException("Failed to parse response: ${e.message}", emptyMap(), e)
+    }
+
     private fun <T> parseEnvelope(body: String?, type: Class<T>, headers: Map<String, String>): T {
         if (body.isNullOrBlank()) {
             throw AssinafyException("Empty response body where ${type.simpleName} was expected")
         }
-        return try {
-            val root = JsonParser.parseString(body)
-            val envelope = parseEnvelopeOrNull(root)
-            if (envelope != null) {
-                if (envelope.status in 200..299) {
-                    val data = envelope.data
-                    if (data == null || data.isJsonNull) {
-                        throw AssinafyException("Empty response data where ${type.simpleName} was expected")
-                    }
-                    return GSON.fromJson(data, type)
-                }
-                throw ApiException.fromResponse(envelope.status, envelope.asMap(), headers)
+        return readBody(body, headers) { root, envelope ->
+            val data = if (envelope == null) root else envelope.data
+            if (data == null || data.isJsonNull) {
+                throw AssinafyException("Empty response data where ${type.simpleName} was expected")
             }
-            GSON.fromJson(root, type)
-        } catch (e: AssinafyException) {
-            throw e
-        } catch (e: Exception) {
-            throw AssinafyException("Failed to parse response: ${e.message}", emptyMap(), e)
+            GSON.fromJson(data, type)
         }
     }
 
     private fun parseEnvelopeAsMap(body: String?, headers: Map<String, String>): Map<String, Any> {
         if (body.isNullOrBlank()) return emptyMap()
-        return try {
-            val root = JsonParser.parseString(body)
-            val envelope = parseEnvelopeOrNull(root)
-            if (envelope != null) {
-                if (envelope.status in 200..299) {
-                    val dataNode = envelope.data
-                    return if (dataNode == null || dataNode.isJsonNull) {
-                        emptyMap()
-                    } else if (dataNode is JsonObject) {
-                        dataNode.toPlainMap()
-                    } else {
-                        mapOf("data" to GSON.fromJson<Any>(dataNode, Any::class.java))
-                    }
-                }
-                throw ApiException.fromResponse(envelope.status, envelope.asMap(), headers)
+        return readBody(body, headers) { root, envelope ->
+            val data = if (envelope == null) root as? JsonObject else envelope.data
+            when {
+                data == null || data.isJsonNull -> emptyMap()
+                data is JsonObject -> data.toPlainMap()
+                else -> mapOf("data" to GSON.fromJson(data, Any::class.java))
             }
-            (root as? JsonObject)?.toPlainMap() ?: emptyMap()
-        } catch (e: AssinafyException) {
-            throw e
-        } catch (e: Exception) {
-            throw AssinafyException("Failed to parse response: ${e.message}", emptyMap(), e)
         }
     }
 
@@ -172,24 +149,13 @@ internal object ResponseHandler {
 
     private fun <T> parseListData(body: String?, elementType: Class<T>, headers: Map<String, String>): List<T> {
         if (body.isNullOrBlank()) throw AssinafyException("Empty response body where a list was expected")
-        return try {
-            val root = JsonParser.parseString(body)
-            val envelope = parseEnvelopeOrNull(root)
-            if (envelope != null) {
-                if (envelope.status !in 200..299) {
-                    throw ApiException.fromResponse(envelope.status, envelope.asMap(), headers)
-                }
-                return extractArray(envelope.data, elementType)
-            }
-            when (root) {
-                is JsonArray -> extractArray(root, elementType)
-                is JsonObject -> extractArray(root.get("data"), elementType)
+        return readBody(body, headers) { root, envelope ->
+            when {
+                envelope != null -> extractArray(envelope.data, elementType)
+                root is JsonArray -> extractArray(root, elementType)
+                root is JsonObject -> extractArray(root.get("data"), elementType)
                 else -> throw AssinafyException("Malformed list response: expected an array")
             }
-        } catch (e: AssinafyException) {
-            throw e
-        } catch (e: Exception) {
-            throw AssinafyException("Failed to parse list response: ${e.message}", emptyMap(), e)
         }
     }
 

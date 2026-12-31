@@ -289,14 +289,12 @@ class AssinafyClient internal constructor(
             if (uri.rawUserInfo != null || uri.rawQuery != null || uri.rawFragment != null) {
                 throw ValidationException("Base URL must not contain user info, a query, or a fragment")
             }
-            if (scheme != "https" && host !in LOOPBACK_HOSTS) {
+            if (scheme != "https" && host !in OkHttpApiClient.LOOPBACK_HOSTS) {
                 throw ValidationException("Non-loopback API URLs require HTTPS")
             }
             if (config.timeoutMs <= 0) {
                 throw ValidationException("Timeout must be greater than zero")
             }
         }
-
-        private val LOOPBACK_HOSTS = setOf("localhost", "127.0.0.1", "::1")
     }
 }

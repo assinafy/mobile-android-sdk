@@ -5,7 +5,7 @@ import com.google.gson.annotations.SerializedName
 /**
  * JSON body for `POST /accounts/{accountId}/webhooks/endpoints`.
  *
- * @property url HTTPS (or HTTP) URL that receives the events; unique within the workspace.
+ * @property url HTTPS URL that receives the events; unique within the workspace.
  * @property email Contact email for delivery-failure notices.
  * @property events Event identifiers to deliver (see [com.assinafy.sdk.WebhookEvent]).
  * @property name Optional label that tells endpoints apart.

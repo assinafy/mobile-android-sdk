@@ -59,7 +59,7 @@ class LiveIntegrationTest {
 
     private val apiKey = System.getenv("ASSINAFY_API_KEY").orEmpty()
     private val accountId = System.getenv("ASSINAFY_ACCOUNT_ID").orEmpty()
-    private val baseUrl = System.getenv("ASSINAFY_BASE_URL") ?: "https://sandbox.assinafy.com.br/v1"
+    private val baseUrl = System.getenv("ASSINAFY_BASE_URL").orEmpty()
     private val liveRequired = System.getenv("ASSINAFY_REQUIRE_LIVE") == "true"
     private val writesEnabled = System.getenv("ASSINAFY_LIVE_WRITES") == "true"
     private val testEmail = System.getenv("ASSINAFY_TEST_EMAIL").orEmpty()
@@ -68,13 +68,13 @@ class LiveIntegrationTest {
 
     @BeforeEach
     fun requireCredentials() {
-        val credentialsSupplied = apiKey.isNotBlank() && accountId.isNotBlank()
+        val credentialsSupplied = apiKey.isNotBlank() && accountId.isNotBlank() && baseUrl.isNotBlank()
         check(!liveRequired || credentialsSupplied) {
-            "The required live suite is missing ASSINAFY_API_KEY or ASSINAFY_ACCOUNT_ID"
+            "The required live suite is missing ASSINAFY_API_KEY, ASSINAFY_ACCOUNT_ID or ASSINAFY_BASE_URL"
         }
         assumeTrue(
             credentialsSupplied,
-            "Set ASSINAFY_API_KEY and ASSINAFY_ACCOUNT_ID to run live integration tests",
+            "Set ASSINAFY_API_KEY, ASSINAFY_ACCOUNT_ID and ASSINAFY_BASE_URL to run live integration tests",
         )
         Thread.sleep(2_000) // Pace scenarios within the host's per-minute request limit.
     }

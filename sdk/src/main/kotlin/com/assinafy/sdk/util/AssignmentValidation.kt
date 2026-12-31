@@ -9,11 +9,6 @@ import com.assinafy.sdk.request.CreateAssignmentRequest
 import com.assinafy.sdk.request.SignerReference
 
 internal object AssignmentValidation {
-    /** Retains the validation entry point for Java callers compiled before 2.16. */
-    fun validateRequest(request: CreateAssignmentRequest, estimate: Boolean) {
-        normalise(request, estimate)
-    }
-
     fun normalise(request: CreateAssignmentRequest, estimate: Boolean = false): Map<String, Any?> {
         ApiValidator.requireCreditCeiling(request.maxTotalCredits)
         ApiValidator.requireReminderFrequency(request.reminder)

@@ -155,8 +155,8 @@ Digital-certificate signers require a `virtual` assignment. A rejected collect c
 IDs with commas. A custom `Logger` receives `debug`, `info`, `warn`, and `error` calls as
 `(message, context)`; the SDK does not include credential values in its contexts.
 
-Document tag mutation values are sent unchanged. The current OpenAPI defines them as tag IDs; older
-deployments may still require tag names on the same routes.
+Document tag mutations (`documents.replaceTags`, `documents.addTags`) take tag names, never IDs. An
+unknown name creates a tag. `documents.detachTag` and the `tags` list filter take tag IDs.
 
 ## AuthenticationResource
 
@@ -352,8 +352,8 @@ validation entries. Membership, CPF/CNPJ, plan and existing-state rules are enfo
 | `delete(documentId, unassignedOnly)` | `DELETE /v1/documents/{documentId}?unassigned_only=...` | none; `true` refuses deletion after assignment | `Unit` |
 | `rename(documentId, name)` | `PATCH /v1/documents/{documentId}` | `{"name":string}`; maximum 255 characters; only before assignment in `uploaded`/`metadata_ready` | `DocumentDetails` |
 | `createFromTemplate(templateId, signers, options, accountId)` | `POST /v1/accounts/{accountId}/templates/{templateId}/documents` | `CreateDocumentFromTemplateRequest`; function `signers` replaces `options.signers` | `DocumentDetails` |
-| `estimateCostFromTemplate(templateId, options, accountId)` | `POST /v1/accounts/{accountId}/templates/{templateId}/documents/estimate-cost` | Role settings and optional `require_signature_image` from `CreateDocumentFromTemplateRequest` | `CostEstimate` |
-| `estimateCostFromTemplate(templateId, signers, accountId)` | `POST /v1/accounts/{accountId}/templates/{templateId}/documents/estimate-cost` | `{"signers":[{"role_id":string,"verification_method":string?,"notification_methods":[string]?}]}` | `CostEstimate` |
+| `estimateCostFromTemplate(templateId, options, accountId)` | `POST /v1/accounts/{accountId}/templates/{templateId}/documents/estimate-cost` | Role settings plus optional `require_signature_image`, `hide_signers` and `hide_signer_count` from `CreateDocumentFromTemplateRequest` | `CostEstimate` |
+| `estimateCostFromTemplate(templateId, signers, accountId)` | `POST /v1/accounts/{accountId}/templates/{templateId}/documents/estimate-cost` | `{"signers":[{"role_id":string,"step":number?,"embedded":boolean?,"sign_as":string?,"verification_method":string?,"notification_methods":[string]?}]}` | `CostEstimate` |
 | `verify(hash)` | `GET /v1/documents/{documentSignatureHash}/verify` (public) | none | `DocumentVerification` |
 | `getPublic(documentId)` | `GET /v1/public/documents/{documentId}` (public) | none | `PublicDocumentInfo` |
 | `sendAccessToken(documentId, email)` | `PUT /v1/public/documents/{documentId}/send-token` (public) | `{"channel":"email","recipient":string}`; both required; `recipient` is the signer's email | `AccessTokenDelivery` (`document`, `channel`, `recipient`) |
@@ -383,8 +383,8 @@ the terminal `failed`, `rejected_by_signer`, `rejected_by_user`, and `expired` s
 `verify(hash)` always returns HTTP `200`. For an unknown hash or an unsigned document,
 `is_valid=false`, the other nullable certification details are null, and `message` explains why.
 
-`sendAccessToken` sends a one-time access token to a signer who has not signed yet, on a document
-pending signature. Only the `email` channel exists; the deprecated `sendToken` rejects any other
+`sendAccessToken` sends the signature request again to a signer who has not signed yet and whose turn
+has come, at most once every two minutes. Nothing is renewed. Only the `email` channel exists; the deprecated `sendToken` rejects any other
 channel before sending.
 
 `upload(fileData, fileName, teamId, accountId)` sends `file` and `team_id` together. The standard
@@ -398,9 +398,8 @@ properties outside the primary constructors. Kotlin data-class `copy()` does not
 Rename responses use the server-normalized name: diacritics and unsupported characters can be
 removed or replaced.
 
-In 2.0, `DocumentListItem`, `DocumentUploadResponse`, `WorkspaceListItem`, and `TemplateListItem` are
-Kotlin type aliases of their complete models. Their distinct 1.x JVM classes no longer exist, so 1.x
-consumers must recompile for 2.0. The document aliases expose the full `DocumentDetails` model,
+`DocumentListItem`, `DocumentUploadResponse`, `WorkspaceListItem`, and `TemplateListItem` are
+Kotlin type aliases of their complete models. The document aliases expose the full `DocumentDetails` model,
 including typed `Assignment?`, pages, artifacts, tags, and activities. Fields that list, search, or
 upload projections may omit—including `accountId`, `tags`, `pages`, and `isClosed`—are nullable and
 must be checked before use.
@@ -691,13 +690,13 @@ Third-party OAuth apps receive 403 on both types of personal settings.
 
 ## TagResource
 
-Tag identifiers, not names, are attached to documents. Tag colors accept six hexadecimal
+Documents take tag names, not identifiers; see `documents.replaceTags`. Tag colors accept six hexadecimal
 characters, optionally prefixed by `#`; explicit color clearing is supported on update and cannot
 be combined with a replacement color.
 
 | Kotlin function | Exact request | Query/body | Return (`data`) |
 |---|---|---|---|
-| `list(search, accountId)` | `GET /v1/accounts/{accountId}/tags` | Optional `search` | `List<Tag>` |
+| `list(search, accountId)` | `GET /v1/accounts/{accountId}/tags` | Optional `search`; walks `page` with `per-page=50` | `List<Tag>` with every match |
 | `create(name, color, accountId)` | `POST /v1/accounts/{accountId}/tags` | `{"name":string,"color":string?}` | `Tag` |
 | `update(tagId, name, color, clearColor, accountId)` | `PUT /v1/accounts/{accountId}/tags/{tagId}` | Non-empty subset `name`, `color`; `clearColor` sends `color:null` | `Tag` |
 | `delete(tagId, force, accountId)` | `DELETE /v1/accounts/{accountId}/tags/{tagId}` | Optional `force=true` query | `Unit` |
@@ -884,7 +883,7 @@ changing standard requests.
 |---|---|
 | `DocumentArtifacts` | `original:String?`, `thumbnail:String?`, `certificated:String?`, `certificate-page→certificatePage:String?`, `bundle:String?`, `pades:String?` |
 | `DocumentPage` | `id:String`, `number:Int?`, `height:Int?`, `width:Int?`, `download_url→downloadUrl:String?` |
-| `DocumentListItem` / `DocumentUploadResponse` | 2.0 Kotlin aliases of `DocumentDetails`; recompile 1.x consumers because the distinct JVM classes were removed, and handle nullable projection fields |
+| `DocumentListItem` / `DocumentUploadResponse` | Kotlin aliases of `DocumentDetails`; handle nullable projection fields |
 | `DocumentDetails` | `resource:String?`, `id:String`, `account_id→accountId:String?`, `team_id→teamId:String?`, `template_id→templateId:String?`, `name:String`, `status:String`, `assignment:Assignment?`, deployed response `download_url→downloadUrl:String?` and `download_final_url→downloadFinalUrl:String?`, `signing_url→signingUrl:String?`, `artifacts:DocumentArtifacts?`, `tags:List<Tag>?`, `pages:List<DocumentPage>?`, `created_at→createdAt:String?`, `updated_at→updatedAt:String?`, `is_closed→isClosed:Boolean?`, `decline_reason→declineReason:String?`, `declined_by→declinedBy:Signer?`, deployed response `activities:List<DocumentActivity>?`, `awaiting_certification→awaitingCertification:Boolean?, is_readable→isReadable:Boolean?, require_scroll_to_end→requireScrollToEnd:Boolean?` |
 | `PublicDocumentInfo` | `id:String`, `name:String`, `resource:String?`, `account_id→accountId:String?`, `team_id→teamId:String?`, `template_id→templateId:String?`, `status:String?`, `artifacts:DocumentArtifacts?`, `is_closed→isClosed:Boolean?`, `signing_url→signingUrl:String?`, `decline_reason→declineReason:String?`, `declined_by→declinedBy:Signer?`, `tags:List<Tag>?`, `assignment:Assignment?`, `pages:List<DocumentPage>?`, `created_at→createdAt:String?`, `updated_at→updatedAt:String?`; deployed responses `page_count→pageCount:Number?`, `created_by→createdBy:String?` |
 | `DocumentActivity` | `id:Long`, `event:String`, `message:String?`, deployed-widened `payload:Any?` (the frozen schema declares an object), `origin:Map<String,Any>?`, `created_at→createdAt:String?` |
@@ -894,7 +893,7 @@ changing standard requests.
 | `Assignment` | `resource:String?`, `id:String`, `sender_email→senderEmail:String?`, `method:String?`, `expires_at→expiresAt:String?`, compatibility `expiration:String?`, `message:String?`, `signers:List<Signer>`, `copy_receivers→copyReceivers:List<Signer>?`, `items:List<AssignmentItem>?`, `summary:AssignmentSummary?`, `signing_urls→signingUrls:List<SigningUrl>?`, `hide_signers→hideSigners:Boolean?`, `hide_signer_count→hideSignerCount:Boolean?` |
 | `AssignmentSummary` | `signer_count→signerCount:Int`, `completed_count→completedCount:Int`, `signers:List<Signer>` |
 | `SigningUrl` | `signer_id→signerId:String`, `url:String?`, `embedded:Boolean?` |
-| `Signer` | `id:String`, `language:String?`, `full_name→fullName:String?`, `email:String?`, `whatsapp_phone_number→whatsappPhoneNumber:String?`, legacy `cpf:String?`, deployed response `government_id→governmentId:String?`, `has_accepted_terms→hasAcceptedTerms:Boolean?`, legacy `metadata:Map<String,Any>?`; assignment expansions `completed:Boolean?`, `verification_method→verificationMethod:String?`, `notification_methods→notificationMethods:List<String>?`, `step:Int?`, `notified:Boolean?`, `notification_history→notificationHistory:List<NotificationHistoryEntry>?`; signer-self expansions `has_signature→hasSignature:Boolean?`, `has_initial→hasInitial:Boolean?`, `is_signature_reusable→isSignatureReusable:Boolean?`; `resource:String?`, `identity_verification_status→identityVerificationStatus:String?` |
+| `Signer` | `id:String`, `language:String?`, `role:String?` and `allow_handoff→allowHandoff:Boolean?` (current signer only), `full_name→fullName:String?`, `email:String?`, `whatsapp_phone_number→whatsappPhoneNumber:String?`, legacy `cpf:String?`, deployed response `government_id→governmentId:String?`, `has_accepted_terms→hasAcceptedTerms:Boolean?`, legacy `metadata:Map<String,Any>?`; assignment expansions `completed:Boolean?`, `verification_method→verificationMethod:String?`, `notification_methods→notificationMethods:List<String>?`, `step:Int?`, `notified:Boolean?`, `notification_history→notificationHistory:List<NotificationHistoryEntry>?`; signer-self expansions `has_signature→hasSignature:Boolean?`, `has_initial→hasInitial:Boolean?`, `is_signature_reusable→isSignatureReusable:Boolean?`; `resource:String?`, `identity_verification_status→identityVerificationStatus:String?` |
 | `SignerSelf` | `resource:String?`, `id:String`, `full_name→fullName:String?`, `email:String?`, `whatsapp_phone_number→whatsappPhoneNumber:String?`, `government_id→governmentId:String?`, `has_accepted_terms→hasAcceptedTerms:Boolean?`, `has_signature→hasSignature:Boolean?`, `has_initial→hasInitial:Boolean?`, `is_signature_reusable→isSignatureReusable:Boolean?`, `verification_method→verificationMethod:String?` |
 | `NotificationHistoryEntry` | `event:String?`, `status:String?`, `error_code→errorCode:String?`, `error_message→errorMessage:String?`, `sent_at→sentAt:String?`, `failed_at→failedAt:String?` |
 | `ResendEmailResponse` | `is_sent→isSent:Boolean?`, `document_id→documentId:String?`, `signer_id→signerId:String?` |
@@ -966,8 +965,8 @@ Additional response fields: DocumentDetails exposes workspace-detail-only `hasCo
 PublicDocumentInfo expose `verificationCode` and `verificationUrl`; Assignment exposes `documentId` and `createdAt`; Workspace exposes
 `limits.webhookEndpoints`; WebhookSubscription and WebhookEndpoint expose `isHeld` and epoch-second
 `heldSince`; WebhookEndpoint also exposes `resource`. WebhookDispatch exposes `webhookId`, `attempt`,
-`kind` and `willRetry`. `WhatsappNotification.sentAt` remains epoch seconds and accepts both current
-ISO-8601 wire dates and older numeric timestamps.
+`kind` and `willRetry`. `WhatsappNotification.sentAt` remains epoch seconds and accepts both
+ISO-8601 wire dates and numeric timestamps.
 
 A login challenge exposes `MfaRequiredException.methods` and a single-use `mfaToken`. The authenticator
 factor is `Totp` in the challenge. Older token-only challenges expose an empty list. Submit the
@@ -1339,6 +1338,8 @@ Response `data` inside `{status,message,data}`:
       ]
     }
   ],
+  "hide_signers": false,
+  "hide_signer_count": false,
   "copy_receivers": [
     {}
   ],
@@ -1821,7 +1822,7 @@ Completes a reset with `PUT /authentication/reset-password`.
 
 Request body:
 `{"email":"user@example.com","new_password":"new-secret","token":"emailed-token"}`.
-The current schema permits omitting `token`. Response `data`: `{"email":"user@example.com"}`.
+`token` is required. Response `data`: `{"email":"user@example.com"}`.
 
 Wire operation: `PUT /v1/authentication/reset-password`.
 
@@ -1841,9 +1842,9 @@ Response 200 `data` payload (inside `{status,message,data}`); optional members d
 }
 ```
 
-@param request Email, new password, and optional emailed reset token.
+@param request Email, new password of at least 6 characters, and the emailed reset token.
 @return The email address whose password was reset.
-@throws ValidationException when the email is invalid, the new password is blank, or a supplied token is blank.
+@throws ValidationException when the email is invalid, the reset token is blank or the new password has fewer than 6 characters.
 
 ### `authentication.changePassword`
 
@@ -1878,7 +1879,7 @@ Response 200 `data` payload (inside `{status,message,data}`); optional members d
 
 @param request Email, current password, and replacement password.
 @return The email address and, for a login-token request, the replacement token when the API issues one.
-@throws ValidationException when the email is invalid or either password is blank.
+@throws ValidationException when the email is invalid, the current password is blank or the new password has fewer than 6 characters.
 
 ### `authentication.socialLogin`
 
@@ -2934,6 +2935,8 @@ Response `data` inside `{status,message,data}`:
         ]
       }
     ],
+    "hide_signers": false,
+    "hide_signer_count": false,
     "copy_receivers": [
       {}
     ],
@@ -3074,6 +3077,8 @@ Response `data` inside `{status,message,data}`:
         ]
       }
     ],
+    "hide_signers": false,
+    "hide_signer_count": false,
     "copy_receivers": [
       {}
     ],
@@ -3211,6 +3216,8 @@ Response `data` inside `{status,message,data}`:
         ]
       }
     ],
+    "hide_signers": false,
+    "hide_signer_count": false,
     "copy_receivers": [
       {}
     ],
@@ -3356,6 +3363,8 @@ Response `data` inside `{status,message,data}`:
         ]
       }
     ],
+    "hide_signers": false,
+    "hide_signer_count": false,
     "copy_receivers": [
       {}
     ],
@@ -3490,7 +3499,7 @@ Response 200 `data` payload (inside `{status,message,data}`); optional members d
     "event": "assignment_created",
     "message": "example",
     "payload": {},
-    "origin": {"ip": "203.0.113.7", "user-agent": "example"},
+    "origin": {"ip": "203.0.113.7", "user-agent": "example", "location": {"city": "Florianópolis", "region": "Santa Catarina", "region_code": "SC", "country": "BR", "continent": "SA", "postal_code": "88000", "metro_code": "807", "latitude": "-27.59", "longitude": "-48.54", "timezone": "America/Sao_Paulo"}},
     "created_at": "2026-01-01T00:00:00Z"
   }
 ]
@@ -3518,7 +3527,7 @@ Response 200 `data` payload (inside `{status,message,data}`); optional members d
     "event": "assignment_created",
     "message": "example",
     "payload": {},
-    "origin": {"ip": "203.0.113.7", "user-agent": "example"},
+    "origin": {"ip": "203.0.113.7", "user-agent": "example", "location": {"city": "Florianópolis", "region": "Santa Catarina", "region_code": "SC", "country": "BR", "continent": "SA", "postal_code": "88000", "metro_code": "807", "latitude": "-27.59", "longitude": "-48.54", "timezone": "America/Sao_Paulo"}},
     "created_at": "2026-01-01T00:00:00Z"
   }
 ]
@@ -3718,6 +3727,8 @@ Response `data` inside `{status,message,data}`:
         ]
       }
     ],
+    "hide_signers": false,
+    "hide_signer_count": false,
     "copy_receivers": [
       {}
     ],
@@ -3889,7 +3900,8 @@ Response 200 `data`
 Estimates the credit cost of creating a document from a template
 (`POST /accounts/{accountId}/templates/{templateId}/documents/estimate-cost`).
 
-Send each role ID, capacity, verification and notification channels. Omit signer IDs and steps.
+Send each role ID, capacity, verification and notification channels. Signer IDs are not sent; the
+order of the steps is only checked on creation.
 The API checks template roles and placed Signer-role fields; certificate signing requires
 a virtual assignment. No template-read permission is required by this operation.
 
@@ -4006,10 +4018,13 @@ Response 200 `data` payload (inside `{status,message,data}`); optional members d
 
 ### `documents.sendAccessToken`
 
-Sends a one-time access token to a signer of a public document so they can view it.
+Sends a signer their signature request again by email, with the existing link and, when their
+verification method uses one, the verification code. Nothing is renewed.
 
-The document must be pending signature and [email] must belong to a signer of the document who
-has not signed yet. Only the `email` channel exists. No credential is sent: this uses the
+The document must be pending signature and within its deadline, and [email] must belong to a
+signer who has not signed yet and whose turn has come. A signer receives it at most once every
+two minutes; a sooner request answers `429` with `Retry-After`. Success means the request was
+accepted, not that the email was delivered. Only the `email` channel exists. No credential is sent: this uses the
 client's credential-free transport.
 
 Wire operation: `PUT /v1/public/documents/{documentId}/send-token`.
@@ -4033,12 +4048,12 @@ Response 200 `data` payload (inside `{status,message,data}`):
 
 @param documentId Stable public document identifier.
 @param email The signer's email address, sent as `recipient`.
-@return Where the token was sent.
+@return Where the signature request was sent.
 @throws ValidationException for a blank document ID or a malformed email, before any request.
 
 ### `documents.sendToken`
 
-Sends a one-time access token to a signer of a public document; same request as
+Sends a signer their signature request again by email; same request as
 [sendAccessToken], discarding its result.
 
 Wire operation: `PUT /v1/public/documents/{documentId}/send-token`.
@@ -4145,6 +4160,8 @@ Response `data` inside `{status,message,data}`:
         ]
       }
     ],
+    "hide_signers": false,
+    "hide_signer_count": false,
     "copy_receivers": [
       {}
     ],
@@ -4287,6 +4304,8 @@ Response `data` inside `{status,message,data}`:
         ]
       }
     ],
+    "hide_signers": false,
+    "hide_signer_count": false,
     "copy_receivers": [
       {}
     ],
@@ -4465,12 +4484,13 @@ not see every team receive 403 for the counters. No request body. Response 200 `
 
 ### `documents.replaceTags`
 
-Replaces the document's tag set with [tagNames], whose values are tag IDs in the current
-OpenAPI. The parameter name is retained because older deployments require names on the same
-route. Values are sent unchanged; an empty list detaches all tags.
+Replaces the document's tag set with [tagNames]. Each value is a tag name, never an ID: it
+selects the workspace tag of that name, ignoring case, accents and repeated whitespace, or
+creates a new tag. An empty list detaches all tags. A 409 means another request is still
+changing these tags; try again.
 
 Request: `PUT /accounts/{accountId}/documents/{documentId}/tags` with body
-`{"tags":["fa8c09f3e709a8a1c82d69b1454"]}`. Response `data` is the resulting tag array, in
+`{"tags":["Contracts"]}`. Response `data` is the resulting tag array, in
 the shape documented by [listTags].
 
 Wire operation: `PUT /v1/accounts/{accountId}/documents/{documentId}/tags`.
@@ -4497,18 +4517,19 @@ Response 200 `data` payload (inside `{status,message,data}`); optional members d
 ```
 
 @param documentId Stable document identifier.
-@param tagNames Complete tag-ID set; despite the legacy parameter name these are IDs, not names.
+@param tagNames Complete set of tag names.
 @param accountId Account override; otherwise the client's default account is used.
 @return Resulting complete tag set.
 
 ### `documents.addTags`
 
-Attaches [tagNames] (tag IDs in the current OpenAPI) without removing existing tags. The
-parameter name is retained because older deployments require names on the same route. Values
-are sent unchanged; the API returns the resulting tag set.
+Attaches [tagNames] without removing existing tags. Each value is a tag name, never an ID: it
+selects the workspace tag of that name, ignoring case, accents and repeated whitespace, or
+creates a new tag. The API returns the resulting tag set. A 409 means another request is still
+changing these tags; try again.
 
 Request: `POST /accounts/{accountId}/documents/{documentId}/tags` with body
-`{"tags":["fa8c09f3e709a8a1c82d69b1454"]}`. Response `data` is the resulting tag array, in
+`{"tags":["Contracts"]}`. Response `data` is the resulting tag array, in
 the shape documented by [listTags].
 
 Wire operation: `POST /v1/accounts/{accountId}/documents/{documentId}/tags`.
@@ -4535,7 +4556,7 @@ Response 200 `data` payload (inside `{status,message,data}`); optional members d
 ```
 
 @param documentId Stable document identifier.
-@param tagNames Tag IDs to add; despite the legacy parameter name these are IDs, not names.
+@param tagNames Tag names to add.
 @param accountId Account override; otherwise the client's default account is used.
 @return Resulting complete tag set.
 
@@ -4574,6 +4595,7 @@ Response `data` inside `{status,message,data}`:
 ```json
 [
   {
+    "resource": "account_embed_origin",
     "id": "id-placeholder",
     "origin": "https://app.example.com",
     "created_at": "2026-11-04T12:05:00Z"
@@ -4597,6 +4619,7 @@ Request body (`application/json`; optional fields may be omitted):
 Response `data` inside `{status,message,data}`:
 ```json
 {
+  "resource": "account_embed_origin",
   "id": "id-placeholder",
   "origin": "https://app.example.com",
   "created_at": "2026-11-04T12:05:00Z"
@@ -4619,6 +4642,7 @@ Request body (`application/json`; optional fields may be omitted):
 Response `data` inside `{status,message,data}`:
 ```json
 {
+  "resource": "account_embed_origin",
   "id": "id-placeholder",
   "origin": "https://app.example.com",
   "created_at": "2026-11-04T12:05:00Z"
@@ -4641,6 +4665,8 @@ Response `data` inside `{status,message,data}`:
 ### `embeddedSigning.createSession`
 
 Create an embed session. Requires an embedded signer. Load once within five minutes; do not prefetch or log the URL. Each reopening needs a new session.
+A refusal carries an `EMBED_` code of [com.assinafy.sdk.ApiErrorCode] in `ApiException.code`: `400` for a signer without embedding, `409` when
+the signer finished, the document is not ready or no longer available, or no origin is registered. More than 30 sessions an hour for one signer answers `429`.
 
 Wire operation: `POST /v1/documents/{documentId}/assignments/{assignmentId}/signers/{signerId}/embed-sessions`.
 
@@ -4753,6 +4779,8 @@ Request body (`application/json`; optional fields may be omitted):
             {
               "signer_id": "id-placeholder",
               "field_id": "example",
+              "field_name": "Job title",
+              "field_required": false,
               "display_settings": {
                 "left": 69,
                 "top": 282,
@@ -4862,6 +4890,8 @@ Request body (`application/json`; optional fields may be omitted):
             {
               "signer_id": "id-placeholder",
               "field_id": "example",
+              "field_name": "Job title",
+              "field_required": false,
               "display_settings": {
                 "left": 69,
                 "top": 282,
@@ -5060,7 +5090,8 @@ Response `data` inside `{status,message,data}`:
     "payload": [],
     "origin": {
       "ip": "172.19.0.1",
-      "user-agent": "example"
+      "user-agent": "example",
+      "location": {"city": "Florianópolis", "region": "Santa Catarina", "region_code": "SC", "country": "BR", "continent": "SA", "postal_code": "88000", "metro_code": "807", "latitude": "-27.59", "longitude": "-48.54", "timezone": "America/Sao_Paulo"}
     },
     "created_at": "2022-07-19T19:28:13Z",
     "document_id": "document-id-placeholder",
@@ -5133,6 +5164,8 @@ Request body (`application/json`; optional fields may be omitted):
         {
           "signer_id": "example",
           "field_id": "example",
+          "field_name": "Job title",
+          "field_required": false,
           "display_settings": {
             "left": 69,
             "top": 282,
@@ -5263,6 +5296,7 @@ Request body:
 `{"name":"Employee CPF","type":"cpf","regex":null,"is_required":true}`.
 
 Wire operation: `POST /v1/accounts/{accountId}/fields`.
+An optional `idempotencyKey` on the request is sent as the `Idempotency-Key` header, never in the body.
 
 Request body (`application/json`; optional members may be omitted):
 ```json
@@ -5533,7 +5567,7 @@ Fetches the signer identified by an access code.
 
 Wire request: `GET /signers/self?signer-access-code={code}`, with no body or credential
 header. The typed [SignerSelf] response represents:
-Signature-state flags remain nullable because older responses can omit them.
+Signature-state flags remain nullable because a response can omit them.
 
 Wire operation: `GET /v1/signers/self`.
 
@@ -5695,6 +5729,8 @@ Response `data` inside `{status,message,data}`:
         ]
       }
     ],
+    "hide_signers": false,
+    "hide_signer_count": false,
     "copy_receivers": [
       {}
     ],
@@ -5760,7 +5796,8 @@ Response `data` inside `{status,message,data}`:
     "notification_methods": [
       "Email"
     ],
-    "completed": false
+    "completed": false,
+    "allow_handoff": true
   },
   "is_signer_access_closed": false,
   "certified_copy": {
@@ -5856,6 +5893,8 @@ Response `data` inside `{status,message,data}`:
         ]
       }
     ],
+    "hide_signers": false,
+    "hide_signer_count": false,
     "copy_receivers": [
       {}
     ],
@@ -5921,7 +5960,8 @@ Response `data` inside `{status,message,data}`:
     "notification_methods": [
       "Email"
     ],
-    "completed": false
+    "completed": false,
+    "allow_handoff": true
   },
   "is_signer_access_closed": false,
   "certified_copy": {
@@ -5937,8 +5977,11 @@ Response `data` inside `{status,message,data}`:
 Opens the assignment as the signer sees it and records the document as viewed.
 
 Wire request: `GET /sign?signer-access-code={code}&has_accepted_terms={boolean}`. The terms
-query is omitted when [hasAcceptedTerms] is null and preserves an explicit false. A `409`
-means document preparation is still in progress. The [DocumentDetails] response contains the
+query is omitted when [hasAcceptedTerms] is null and preserves an explicit false. On a `409` read
+`ApiException.code`: `DocumentNotReady` means the document is still being prepared, so retry with
+backoff; `DocumentClosed` means it was declined, cancelled, expired or failed and will not open
+again. `current_signer.role` is present only for an approver, as `approver`, and `allow_handoff`
+only when the signer may pass the document on. The [DocumentDetails] response contains the
 same complete document shape as [getCurrent], with signer-facing assignment content such as:
 A `DigitalCertificate` signer must call [confirmData] and [acceptTerms] before this request;
 accepting terms only through this request's query is too late for that verification method.
@@ -6021,6 +6064,8 @@ Response `data` inside `{status,message,data}`:
         ]
       }
     ],
+    "hide_signers": false,
+    "hide_signer_count": false,
     "copy_receivers": [
       {}
     ],
@@ -6086,7 +6131,8 @@ Response `data` inside `{status,message,data}`:
     "notification_methods": [
       "Email"
     ],
-    "completed": false
+    "completed": false,
+    "allow_handoff": true
   },
   "is_signer_access_closed": false,
   "certified_copy": {
@@ -6184,6 +6230,8 @@ Response `data` inside `{status,message,data}`:
         ]
       }
     ],
+    "hide_signers": false,
+    "hide_signer_count": false,
     "copy_receivers": [
       {}
     ],
@@ -6249,7 +6297,8 @@ Response `data` inside `{status,message,data}`:
     "notification_methods": [
       "Email"
     ],
-    "completed": false
+    "completed": false,
+    "allow_handoff": true
   },
   "require_scroll_to_end": true,
   "is_signer_access_closed": false,
@@ -6832,6 +6881,7 @@ Request body: `{"full_name":"John Dove","email":"john@example.com","whatsapp_pho
 null fields are omitted. Response `data`:
 
 Wire operation: `POST /v1/accounts/{accountId}/signers`.
+An optional `idempotencyKey` on the request is sent as the `Idempotency-Key` header, never in the body.
 
 Request body (`application/json`; optional members may be omitted):
 ```json
@@ -7272,7 +7322,7 @@ Response 200 `data` payload (inside `{status,message,data}`); optional members d
 
 @param search Optional case-insensitive partial name filter.
 @param accountId Account override; otherwise the client's default account is used.
-@return Matching tags.
+@return Every matching tag; reads as many pages as needed. Use the [ListParams] overload for a single page.
 
 ### `tags.list(params, expandUsage, accountId)`
 
@@ -7453,7 +7503,7 @@ tags out. No request body. Response 200 `data`
 Retrieves the authenticated profile with `GET /users/self`.
 
 Request body/query: none. Response `data`:
-The older `{ "user": {...}, "accounts": [...] }` data variant is normalized to the same model.
+A `{ "user": {...}, "accounts": [...] }` data variant is normalized to the same model.
 
 Wire operation: `GET /v1/users/self`.
 
@@ -7807,6 +7857,7 @@ Response 200 `data` payload (inside `{status,message,data}`); optional members d
     "endpoint": "https://example.com/webhooks/assinafy",
     "payload": {},
     "delivered": true,
+    "duration_ms": 184,
     "http_status": 1,
     "response_body": null,
     "error": null,
@@ -7849,6 +7900,7 @@ Response 200 `data` payload (inside `{status,message,data}`); optional members d
     "endpoint": "https://example.com/webhooks/assinafy",
     "payload": {},
     "delivered": true,
+    "duration_ms": 184,
     "http_status": 1,
     "response_body": null,
     "error": null,
@@ -7889,6 +7941,7 @@ Response 200 `data` payload (inside `{status,message,data}`); optional members d
   "endpoint": "https://example.com/webhooks/assinafy",
   "payload": {},
   "delivered": true,
+  "duration_ms": 184,
   "http_status": 1,
   "response_body": null,
   "error": null,
@@ -8238,6 +8291,7 @@ Request body: `{"name":"Acme Inc.","notification_sender_type":"Account"}`; null 
 omitted. Response `data`:
 
 Wire operation: `POST /v1/accounts`.
+An optional `idempotencyKey` on the request is sent as the `Idempotency-Key` header, never in the body.
 
 Request body (`application/json`; optional members may be omitted):
 ```json
@@ -8501,7 +8555,7 @@ Response 200 body; optional members depend on document state and permissions:
 @param accountId Stable account identifier.
 @param fileData Non-empty image bytes.
 @param fileName Non-blank multipart file name.
-@param contentType Image MIME type, defaulting to `image/png`.
+@param contentType `image/png` (default), `image/jpeg` or `image/webp`; the API answers `400` to any other image.
 @throws ValidationException for blank identifiers/names, empty bytes, or a non-image MIME type.
 
 ### `workspaces.deleteLogo`
@@ -9045,6 +9099,8 @@ Request body (`application/json`; optional fields may be omitted):
             {
               "signer_id": "example",
               "field_id": "example",
+              "field_name": "Job title",
+              "field_required": false,
               "display_settings": {
                 "left": 0,
                 "top": 0,
@@ -9936,7 +9992,7 @@ public OpenAPI document omits the single-template read.
 
 ### `tags.list`
 
-Includes usage and counts when expandUsage is true. Requires visibility across all teams.
+Every matching tag, reading as many pages as needed. Includes usage and counts when expandUsage is true. Requires visibility across all teams.
 Optional search. Sends expand=in_use,documents_count,templates_count,default_for_templates_count.
 
 Wire operation: `GET /v1/accounts/{accountId}/tags`.

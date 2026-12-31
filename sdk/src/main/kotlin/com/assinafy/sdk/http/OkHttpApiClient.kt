@@ -77,9 +77,6 @@ class OkHttpApiClient private constructor(
         baseUrl = baseUrl,
     )
 
-    internal constructor(client: OkHttpClient, baseUrl: String, @Suppress("UNUSED_PARAMETER") unused: Unit) :
-        this(client, baseUrl)
-
     override suspend fun get(path: String, queryParams: Map<String, Any?>): HttpRawResponse =
         execute(Request.Builder().url(url(path, queryParams)).get().build())
 
@@ -358,7 +355,7 @@ class OkHttpApiClient private constructor(
                 .build()
         }
 
-        internal fun forTesting(client: OkHttpClient, baseUrl: String): OkHttpApiClient = OkHttpApiClient(client, baseUrl, Unit)
+        internal fun forTesting(client: OkHttpClient, baseUrl: String): OkHttpApiClient = OkHttpApiClient(client, baseUrl)
 
         // HTTPS requires TLS 1.2 or later; cleartext stays for the HTTP base URLs this class accepts.
         private val CONNECTION_SPECS = listOf(
@@ -366,6 +363,6 @@ class OkHttpApiClient private constructor(
             ConnectionSpec.CLEARTEXT,
         )
 
-        private val LOOPBACK_HOSTS = setOf("localhost", "127.0.0.1", "::1")
+        internal val LOOPBACK_HOSTS = setOf("localhost", "127.0.0.1", "::1")
     }
 }

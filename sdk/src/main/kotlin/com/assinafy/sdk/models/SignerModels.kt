@@ -76,6 +76,16 @@ data class Signer(
     @SerializedName("identity_verification_status") val identityVerificationStatus: String? = null,
     @SerializedName("signed_at") val signedAt: String? = null,
 ) {
+    /** `approver` when the current signer reviews the document instead of signing it, otherwise null; see [com.assinafy.sdk.ParticipantRole]. */
+    @SerializedName("role")
+    var role: String? = null
+        internal set
+
+    /** True when the sender lets the current signer hand the document to someone else; otherwise null. */
+    @SerializedName("allow_handoff")
+    var allowHandoff: Boolean? = null
+        internal set
+
     /** Saved message language, or null until one is chosen. */
     @SerializedName("language")
     var language: String? = null

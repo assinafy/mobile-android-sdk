@@ -6,7 +6,7 @@ import com.google.gson.annotations.SerializedName
 /**
  * Request to register/replace the account's webhook subscription.
  *
- * @property url HTTPS (or HTTP) endpoint that will receive event POSTs.
+ * @property url HTTPS endpoint that receives event POSTs. An HTTP URL is accepted only when it is already registered.
  * @property email Contact email for delivery notifications.
  * @property events Event ids to subscribe to (see [WebhookEvent]). `null` selects [DEFAULT_EVENTS];
  *   an explicit empty list is sent unchanged.

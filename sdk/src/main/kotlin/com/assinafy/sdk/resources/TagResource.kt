@@ -46,13 +46,13 @@ class TagResource internal constructor(
      *
      * @param search Optional case-insensitive partial name filter.
      * @param accountId Account override; otherwise the client's default account is used.
-     * @return Matching tags.
+     * @return Every matching tag; reads as many pages as needed. Use the [ListParams] overload for a single page.
      */
     suspend fun list(search: String? = null, accountId: String? = null): List<Tag> =
         list(expandUsage = false, search, accountId)
 
     /**
-     * Includes usage and counts when expandUsage is true. Requires visibility across all teams.
+     * Every matching tag, reading as many pages as needed. Includes usage and counts when expandUsage is true. Requires visibility across all teams.
      * Optional search. Sends expand=in_use,documents_count,templates_count,default_for_templates_count.
      *
      * Wire operation: `GET /v1/accounts/{accountId}/tags`.
@@ -67,8 +67,14 @@ class TagResource internal constructor(
      */
     suspend fun list(expandUsage: Boolean, search: String? = null, accountId: String? = null): List<Tag> {
         val accId = accountId(accountId)
-        val query = tagQuery(ListParams(search = search?.takeIf { it.isNotBlank() }), expandUsage)
-        return callList("Failed to list tags", Tag::class.java) { http.get("/accounts/${pathSegment(accId)}/tags", query) }.data
+        val term = search?.takeIf { it.isNotBlank() }
+        return buildList {
+            var page = 1
+            do {
+                val result = list(ListParams(page = page, perPage = 50, search = term), expandUsage, accId)
+                addAll(result.data)
+            } while (result.data.isNotEmpty() && page++ < (result.meta?.lastPage ?: 1))
+        }
     }
 
     /**

@@ -123,7 +123,7 @@ class AuthenticationResource internal constructor(
      *
      * Request body:
      * `{"email":"user@example.com","new_password":"new-secret","token":"emailed-token"}`.
-     * The current schema permits omitting `token`. Response `data`: `{"email":"user@example.com"}`.
+     * `token` is required. Response `data`: `{"email":"user@example.com"}`.
      *
      * Wire operation: `PUT /v1/authentication/reset-password`.
      *
@@ -143,13 +143,13 @@ class AuthenticationResource internal constructor(
      * }
      * ```
      *
-     * @param request Email, new password, and emailed reset token.
+     * @param request Email, new password of at least 6 characters, and the emailed reset token.
      * @return The email address whose password was reset.
-     * @throws ValidationException when the email is invalid or the new password or reset token is blank.
+     * @throws ValidationException when the email is invalid, the reset token is blank or the new password has fewer than 6 characters.
      */
     suspend fun resetPassword(request: ResetPasswordRequest): AuthenticationEmailResponse {
         val normalized = request.copy(email = requireValidEmail(request.email))
-        requireSecret(normalized.newPassword, "New password")
+        requireNewPassword(normalized.newPassword)
         requireSecret(normalized.token.orEmpty(), "Reset token")
         return call("Failed to reset password", AuthenticationEmailResponse::class.java) {
             publicHttp.put("/authentication/reset-password", toJson(normalized))
@@ -189,12 +189,12 @@ class AuthenticationResource internal constructor(
      *
      * @param request Email, current password, and replacement password.
      * @return The email address and, for a login-token request, the replacement token when the API issues one.
-     * @throws ValidationException when the email is invalid or either password is blank.
+     * @throws ValidationException when the email is invalid, the current password is blank or the new password has fewer than 6 characters.
      */
     suspend fun changePassword(request: ChangePasswordRequest): AuthenticationEmailResponse {
         val normalized = request.copy(email = requireValidEmail(request.email))
         requireSecret(normalized.password, "Password")
-        requireSecret(normalized.newPassword, "New password")
+        requireNewPassword(normalized.newPassword)
         return call("Failed to change password", AuthenticationEmailResponse::class.java) {
             http.put("/authentication/change-password", toJson(normalized))
         }
@@ -533,6 +533,11 @@ class AuthenticationResource internal constructor(
         if (request.password.isNullOrBlank() && request.code.isNullOrBlank()) {
             throw ValidationException("Password or two-factor code is required")
         }
+    }
+
+    private fun requireNewPassword(value: String) {
+        requireSecret(value, "New password")
+        if (value.codePointCount(0, value.length) < 6) throw ValidationException("New password must have at least 6 characters")
     }
 
     private fun requireSecret(value: String, name: String) {

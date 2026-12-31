@@ -73,7 +73,7 @@ class SignerDocumentResource internal constructor(
      *
      * Wire request: `GET /signers/self?signer-access-code={code}`, with no body or credential
      * header. The typed [SignerSelf] response represents:
-     * Signature-state flags remain nullable because older responses can omit them.
+     * Signature-state flags remain nullable because a response can omit them.
      *
      * Wire operation: `GET /v1/signers/self`.
      *
@@ -260,6 +260,8 @@ class SignerDocumentResource internal constructor(
      *         ]
      *       }
      *     ],
+     *     "hide_signers": false,
+     *     "hide_signer_count": false,
      *     "copy_receivers": [
      *       {}
      *     ],
@@ -325,7 +327,8 @@ class SignerDocumentResource internal constructor(
      *     "notification_methods": [
      *       "Email"
      *     ],
-     *     "completed": false
+     *     "completed": false,
+     *     "allow_handoff": true
      *   },
      *   "is_signer_access_closed": false,
      *   "certified_copy": {
@@ -425,6 +428,8 @@ class SignerDocumentResource internal constructor(
      *         ]
      *       }
      *     ],
+     *     "hide_signers": false,
+     *     "hide_signer_count": false,
      *     "copy_receivers": [
      *       {}
      *     ],
@@ -490,7 +495,8 @@ class SignerDocumentResource internal constructor(
      *     "notification_methods": [
      *       "Email"
      *     ],
-     *     "completed": false
+     *     "completed": false,
+     *     "allow_handoff": true
      *   },
      *   "is_signer_access_closed": false,
      *   "certified_copy": {
@@ -522,8 +528,11 @@ class SignerDocumentResource internal constructor(
      * Opens the assignment as the signer sees it and records the document as viewed.
      *
      * Wire request: `GET /sign?signer-access-code={code}&has_accepted_terms={boolean}`. The terms
-     * query is omitted when [hasAcceptedTerms] is null and preserves an explicit false. A `409`
-     * means document preparation is still in progress. The [DocumentDetails] response contains the
+     * query is omitted when [hasAcceptedTerms] is null and preserves an explicit false. On a `409` read
+     * `ApiException.code`: `DocumentNotReady` means the document is still being prepared, so retry with
+     * backoff; `DocumentClosed` means it was declined, cancelled, expired or failed and will not open
+     * again. `current_signer.role` is present only for an approver, as `approver`, and `allow_handoff`
+     * only when the signer may pass the document on. The [DocumentDetails] response contains the
      * same complete document shape as [getCurrent], with signer-facing assignment content such as:
      * A `DigitalCertificate` signer must call [confirmData] and [acceptTerms] before this request;
      * accepting terms only through this request's query is too late for that verification method.
@@ -606,6 +615,8 @@ class SignerDocumentResource internal constructor(
      *         ]
      *       }
      *     ],
+     *     "hide_signers": false,
+     *     "hide_signer_count": false,
      *     "copy_receivers": [
      *       {}
      *     ],
@@ -671,7 +682,8 @@ class SignerDocumentResource internal constructor(
      *     "notification_methods": [
      *       "Email"
      *     ],
-     *     "completed": false
+     *     "completed": false,
+     *     "allow_handoff": true
      *   },
      *   "is_signer_access_closed": false,
      *   "certified_copy": {
@@ -774,6 +786,8 @@ class SignerDocumentResource internal constructor(
      *         ]
      *       }
      *     ],
+     *     "hide_signers": false,
+     *     "hide_signer_count": false,
      *     "copy_receivers": [
      *       {}
      *     ],
@@ -839,7 +853,8 @@ class SignerDocumentResource internal constructor(
      *     "notification_methods": [
      *       "Email"
      *     ],
-     *     "completed": false
+     *     "completed": false,
+     *     "allow_handoff": true
      *   },
      *   "require_scroll_to_end": true,
      *   "is_signer_access_closed": false,
